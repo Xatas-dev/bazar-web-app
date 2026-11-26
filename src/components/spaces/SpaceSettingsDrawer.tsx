@@ -22,6 +22,13 @@ const sharedTabsTriggerClass =
 const sharedTabsLabelClass =
   "max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-24 group-hover:opacity-100 group-data-[state=active]:max-w-24 group-data-[state=active]:opacity-100 max-md:hidden";
 
+const TAB_TITLES: Record<SettingsTab, string> = {
+  overview: "Обзор",
+  members: "Участники",
+  requests: "Заявки на вступление",
+  roles: "Роли",
+};
+
 const badgeClass =
   "flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold leading-none text-primary-foreground";
 
@@ -168,23 +175,11 @@ export function SpaceSettingsDrawer({
         <Tabs
           value={settingsTab}
           onValueChange={(value) => panel.replace({ settingsTab: value as SettingsTab })}
-          className="flex min-h-0 flex-1 flex-col"
+          className="relative flex min-h-0 flex-1 flex-col"
         >
-          <div className="surface-shell relative flex items-center justify-center px-12 py-3 sm:px-14">
-            <TabsList className={sharedTabsListClass}>
-              <WorkspaceTabsTrigger value="overview" icon={LayoutGrid} label="Обзор" />
-              <WorkspaceTabsTrigger value="members" icon={Users} label="Участники" />
-              {canAddMember && (
-                <WorkspaceTabsTrigger value="requests" icon={UserCheck} label="Заявки" badge={pendingRequests} />
-              )}
-              <WorkspaceTabsTrigger
-                value="roles"
-                icon={Shield}
-                label="Роли"
-                disabled={!canReadRoles}
-                title={!canReadRoles ? "У вас нет прав на просмотр ролей" : undefined}
-              />
-            </TabsList>
+          {/* Header: current section title + close; the section switcher lives at the bottom, in thumb reach */}
+          <div className="surface-shell flex items-center gap-2 border-b border-border py-2 pl-4 pr-2 sm:pl-6 sm:pr-4">
+            <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{TAB_TITLES[settingsTab]}</h2>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -192,7 +187,7 @@ export function SpaceSettingsDrawer({
                   size="icon"
                   onClick={onClose}
                   aria-label="Закрыть панель настроек"
-                  className="absolute right-2 top-1/2 h-11 w-11 -translate-y-1/2 sm:right-4 sm:h-10 sm:w-10"
+                  className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -202,7 +197,7 @@ export function SpaceSettingsDrawer({
           </div>
 
           <ScrollArea className="flex-1">
-            <div className="pb-4 pl-4 pr-4 pt-0 sm:px-6 sm:pb-6">
+            <div className="px-4 pb-24 pt-0 sm:px-6 sm:pb-24">
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <TabsContent value="overview" className="mt-0 flex-1 min-h-0 overflow-y-auto">
                   <SpaceOverviewTab
@@ -246,6 +241,24 @@ export function SpaceSettingsDrawer({
               </div>
             </div>
           </ScrollArea>
+
+          {/* Floating section switcher over the bottom of the content */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-4 sm:bottom-4">
+            <TabsList className={cn(sharedTabsListClass, "pointer-events-auto mt-0")}>
+              <WorkspaceTabsTrigger value="overview" icon={LayoutGrid} label="Обзор" />
+              <WorkspaceTabsTrigger value="members" icon={Users} label="Участники" />
+              {canAddMember && (
+                <WorkspaceTabsTrigger value="requests" icon={UserCheck} label="Заявки" badge={pendingRequests} />
+              )}
+              <WorkspaceTabsTrigger
+                value="roles"
+                icon={Shield}
+                label="Роли"
+                disabled={!canReadRoles}
+                title={!canReadRoles ? "У вас нет прав на просмотр ролей" : undefined}
+              />
+            </TabsList>
+          </div>
         </Tabs>
       </>
     );

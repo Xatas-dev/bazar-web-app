@@ -5,10 +5,11 @@ import { MessageResponse, ChatReactionResponse } from "@/types/chat";
 import { motion } from "framer-motion";
 import { MessageContextMenu } from "./MessageContextMenu";
 import { MessageReactions } from "./MessageReactions";
+import { MessageText } from "./MessageText";
 import { Reply } from "lucide-react";
 import { AvatarImage } from "@/components/ui/avatar";
 import { getInitialsFromDisplayName } from "@/lib/user-display";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { COARSE_POINTER, useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Swipe distance (px, leftwards) that triggers "reply" on touch devices */
@@ -31,7 +32,8 @@ interface MessageItemProps {
   onReact?: (messageId: number, reactionId: string) => void;
 }
 
-export const MessageItem = ({
+/** Memoized: the list re-renders on scroll state and new messages, unchanged bubbles must not */
+export const MessageItem = memo(function MessageItem({
   spaceId,
   chatId,
   message,
@@ -45,7 +47,7 @@ export const MessageItem = ({
   onReply,
   onEdit,
   onReact,
-}: MessageItemProps) => {
+}: MessageItemProps) {
   const isTouch = useMediaQuery(COARSE_POINTER);
   const [swipeReady, setSwipeReady] = useState(false);
 
@@ -195,9 +197,7 @@ export const MessageItem = ({
                 )}
 
                 <div className="flex items-end justify-between gap-2">
-                  <p className="whitespace-pre-wrap break-words leading-5 min-w-0">
-                    {message.content}
-                  </p>
+                  <MessageText content={message.content} isOwn={isCurrentUser} />
                   <span className={cn(
                     "shrink-0 text-xs font-medium translate-y-0.5 select-none",
                     isCurrentUser ? "text-[hsl(var(--self-block-foreground)/0.8)]" : "text-muted-foreground/80"
@@ -219,4 +219,4 @@ export const MessageItem = ({
     </motion.div>
     </div>
   );
-};
+});

@@ -6,7 +6,7 @@ import {ChatInput} from "./ChatInput";
 import {MessageSquarePlus} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {ChatTabSkeleton} from "./ChatTabSkeleton";
-import {useState} from "react";
+import {useCallback, useState} from "react";
 import {MessageResponse} from "@/types/chat";
 import { notify } from "@/lib/notifications";
 
@@ -40,19 +40,20 @@ export function ChatTab({spaceId, canWrite = true}: ChatTabProps) {
         }
     };
 
-    const handleReply = (message: MessageResponse) => {
+    // Stable callbacks: they are passed to every memoized message bubble
+    const handleReply = useCallback((message: MessageResponse) => {
         setReplyToMessage(message);
         // Starting a reply takes the user down to the composer and the latest messages
         setScrollToBottomKey((key) => key + 1);
-    };
+    }, []);
 
     const handleCancelReply = () => {
         setReplyToMessage(null);
     };
 
-    const handleEditMessage = (message: MessageResponse) => {
+    const handleEditMessage = useCallback((message: MessageResponse) => {
         setEditingMessage(message);
-    };
+    }, []);
 
     const handleCancelEdit = () => {
         setEditingMessage(null);

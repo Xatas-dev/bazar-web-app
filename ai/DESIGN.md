@@ -140,6 +140,7 @@ Balanced shell and panel system with opaque app chrome and selectively frosted c
 
 - **Primary (#2E4CAA):** Token from style foundations.
 - **Self block:** Slightly darker primary-derived token used for owned messages and files.
+- **Chat link (`--chat-link`):** Link colour inside other people's chat messages; lighter in dark mode so it stays readable on `--card`.
 - **Secondary (#3A344E):** Token from style foundations.
 - **Success (#07CA6B):** Token from style foundations.
 - **Warning (#E89558):** Token from style foundations.

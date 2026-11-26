@@ -3,14 +3,14 @@ import type { ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useDeleteSpace, useDeleteUserFromSpace, usePatchSpace, useSpaces } from "@/hooks/useSpaces";
+import { useDeleteSpace, useDeleteUserFromSpace, usePatchSpace, useSpaces, useSpaceUsers } from "@/hooks/useSpaces";
 import { useUser } from "@/hooks/useUser";
 import { usePanel } from "@/hooks/usePanel";
 import { BREAKPOINTS, useMediaQuery } from "@/hooks/useMediaQuery";
 import { confirmDialog } from "@/lib/dialogs";
 import { Button } from "@/components/ui/button";
 import { useGetRole, useGetUserRoles } from "@/hooks/useRoles";
-import { ArrowLeft, EllipsisVertical, EyeOff, HardDrive, LogOut, MessageSquare, Settings2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, EllipsisVertical, EyeOff, HardDrive, LogOut, MessageSquare } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { notify } from "@/lib/notifications";
 import { SpaceSettingsDrawer } from "@/components/spaces/SpaceSettingsDrawer";
 import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
+import { cn } from "@/lib/utils";
 
 // `invisible` alone lags: buttons with `transition-all` animate their inherited `visibility`, so they
 // linger after the switch. `opacity-0` on the panel hides everything instantly; `invisible` keeps
@@ -39,6 +40,19 @@ const sharedTabsTriggerClass =
 // Phones: icon-only 40px squares, labels never expand (`max-md:`); desktop keeps the expanding label
 const sharedTabsLabelClass =
   "max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-24 group-hover:opacity-100 group-data-[state=active]:max-w-24 group-data-[state=active]:opacity-100 max-md:hidden";
+
+/** «1 участник», «3 участника», «12 участников» */
+function formatMemberCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? "участник"
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? "участника"
+        : "участников";
+  return `${count} ${word}`;
+}
 
 function WorkspaceTabsTrigger({
   value,
@@ -100,6 +114,9 @@ export default function SpaceDashboardPage() {
   const queryClient = useQueryClient();
   const patchSpaceMutation = usePatchSpace();
   const { data: spacesData, isLoading: isSpacesLoading } = useSpaces();
+  // Same cache entry as the «Участники» tab
+  const { data: spaceUsersData } = useSpaceUsers(id);
+  const memberCount = spaceUsersData?.users.length;
   const navigate = useNavigate();
 
    const currentSpace = spacesData?.spaces.find((s) => s.id === id);
@@ -232,14 +249,19 @@ export default function SpaceDashboardPage() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
           ) : null}
+          {/* Whole block opens the settings: hover/press surface, member count and a chevron make that obvious */}
           <button
             type="button"
             onClick={() => panel.open("space-settings")}
-            className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:bg-accent md:flex-initial md:px-2 md:py-2 md:active:bg-transparent"
+            className={cn(
+              "group flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors md:flex-initial md:py-1.5 md:pr-3",
+              "hover:border-[hsl(var(--panel-border))] hover:bg-[hsl(var(--panel-surface-muted))] active:bg-accent",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              panel.active === "space-settings" && "border-[hsl(var(--panel-border))] bg-[hsl(var(--panel-surface-muted))]"
+            )}
             aria-expanded={panel.active === "space-settings"}
             aria-controls="space-settings-drawer"
-            aria-label={`Настройки спейса ${currentSpace?.name ?? ""}`.trim()}
-            title="Открыть настройки спейса"
+            aria-label={`Открыть настройки спейса ${currentSpace?.name ?? ""}`.trim()}
           >
             {isSpacesLoading ? (
               <Skeleton className="h-10 w-10 shrink-0 rounded-full md:h-11 md:w-11" />
@@ -251,26 +273,31 @@ export default function SpaceDashboardPage() {
                 fallbackClassName="text-sm"
               />
             )}
-            {/* min-w-0 + truncate: a long name shrinks first and never pushes the tab switcher out */}
-            <h1 className="min-w-0 flex-1 truncate text-lg font-bold md:flex-initial md:text-2xl">
-              <AnimatePresence mode="wait">
-                <motion.span
-                  key={id}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                >
-                  {isSpacesLoading ? (
-                    <Skeleton className="h-7 w-32 md:h-8 md:w-56" />
-                  ) : currentSpace ? (
-                    currentSpace.name
-                  ) : (
-                    `Спейс #${id}`
-                  )}
-                </motion.span>
-              </AnimatePresence>
-            </h1>
-            <Settings2 className="hidden h-4 w-4 flex-shrink-0 text-muted-foreground transition-colors group-hover:text-foreground md:block" />
+            {/* min-w-0 + truncate: a long name shrinks first and never pushes the menu out */}
+            <span className="flex min-w-0 flex-1 flex-col md:flex-initial">
+              <h1 className="min-w-0 truncate text-base font-bold leading-tight md:text-xl">
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                  >
+                    {isSpacesLoading ? (
+                      <Skeleton className="h-6 w-32 md:h-7 md:w-56" />
+                    ) : currentSpace ? (
+                      currentSpace.name
+                    ) : (
+                      `Спейс #${id}`
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </h1>
+              <span className="truncate text-xs text-muted-foreground transition-colors group-hover:text-foreground">
+                {memberCount !== undefined ? `${formatMemberCount(memberCount)} · настройки` : "Настройки спейса"}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground" />
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -13,6 +13,8 @@
   --self-block: 222 55% 35%;
   --self-block-foreground: 0 0% 100%;
   --self-block-border: 222 55% 50%;
+  /* Links inside other people's chat messages (on --card) */
+  --chat-link: 222 55% 42%;
 
   --secondary: 253.8 20% 25.5%;
   --secondary-foreground: 0 0% 100%;
@@ -98,6 +100,7 @@
   --self-block: 222 55% 33%;
   --self-block-foreground: 0 0% 100%;
   --self-block-border: 222 55% 46%;
+  --chat-link: 222 80% 72%;
 
   --secondary: 253.8 20% 25.5%;
   --secondary-foreground: 0 0% 100%;

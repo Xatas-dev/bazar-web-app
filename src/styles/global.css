@@ -91,11 +91,25 @@
   }
 
   /* Smooth fade mask for message list top/bottom edges */
-  .message-fade-mask {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
-    -webkit-mask-size: 100% 100%;
-    mask-size: 100% 100%;
+  /* Mouse devices only: a mask on a scroller is re-composited every frame, which makes touch scrolling stutter */
+  @media (pointer: fine) {
+    .message-fade-mask {
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
+      mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
+      -webkit-mask-size: 100% 100%;
+      mask-size: 100% 100%;
+    }
+  }
+
+  /* Touch devices: no scrollbar track next to the bubbles (the system shows its overlay indicator) */
+  @media (pointer: coarse) {
+    .message-fade-mask {
+      scrollbar-width: none;
+    }
+
+    .message-fade-mask::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   /* Wider fade mask for dense scrollable panels */
