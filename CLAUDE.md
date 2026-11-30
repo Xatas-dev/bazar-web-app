@@ -9,8 +9,8 @@ The project docs below are the source of truth. They load into every session:
 
 ## Hard rules (always)
 
-1. **Tokens only.** Every color, radius, spacing, blur and gradient comes from `src/styles/tokens.css` / `ai/DESIGN.md`. Use semantic classes (`bg-primary`, `text-muted-foreground`, `border-border`). For tokens that are not in `tailwind.config.js`, use arbitrary values such as `bg-[hsl(var(--self-block))]`. Never use raw palette classes (`bg-blue-500`) or hex values.
-2. **Surfaces through classes.** Use `surface-shell`, `surface-panel`, `surface-panel-muted`, `surface-panel-strong` and `surface-overlay` from `src/styles/global.css`. No `shadow-*` and no `backdrop-blur-*` / ad-hoc `backdrop-filter`.
+1. **Tokens only.** Every color, radius, spacing, shadow, blur and type size comes from the Bazar Frost tokens in `src/styles/tokens.css` / `ai/DESIGN.md`. Use semantic classes (`bg-primary`, `text-primary-text`, `text-faint-foreground`, `bg-signal`, `border-hairline`, `rounded-sheet`, `text-body`). For tokens that are not in `tailwind.config.js`, use arbitrary values such as `pt-[var(--sheet-header)]`. Never use raw palette classes (`bg-blue-500`) or hex values.
+2. **Surfaces through classes.** Use `surface-wall`, `surface-sheet`, `surface-shelf`, `surface-frost`, `surface-frost-strong` and `surface-overlay` from `src/styles/global.css` (the old `surface-shell` / `surface-panel*` names are compatibility aliases). Shadows only from the shadow tokens (`shadow-sheet`, `shadow-float`, `shadow-overlay`, `shadow-button`, `shadow-tile`); no other `shadow-*`, no `backdrop-blur-*` / ad-hoc `backdrop-filter`, no gradients.
 3. **No inline `style={{}}`.** Use `max-w-[var(--right-sidebar-width)]` and similar instead.
 4. **shadcn/ui first.** Reuse `src/components/ui/*`. Add new components via `npx shadcn@latest add <name>`, then restyle them onto the surface classes.
 5. **UI copy in Russian**, including `aria-label`, toasts and placeholders.

@@ -17,7 +17,7 @@ Build order: lint → typecheck (part of build) → build. No test suite exists.
 - **Routing:** `../src/App.tsx` — React Router v6, nested: `RootLayout` (auth gate) → `GuestLayout` (unauthenticated) / `AppLayout` (authenticated)
 - **Data layer:** TanStack React Query (`../src/lib/react-query.ts`) — `staleTime: 5min`, `retry: 1`, `refetchOnWindowFocus: false`
 - **API clients:** `../src/lib/axios.ts` — 6 axios instances (space/persona/chat/storage/auth/gateway). All auto-inject `Bearer` token from `localStorage.access_token` + CSRF (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). 403s trigger a toast. Never create new clients.
-- **Local state:** Zustand stores in `../src/store` — `userStore`, `themeStore` (persisted as `theme-storage`), `sidebarStore`
+- **Local state:** Zustand stores in `../src/store` — `userStore`, `themeStore` (persisted as `theme-storage`)
 - **WebSocket:** `../src/hooks/useChatWebSocket.ts` — STOMP over `/ws`, subscribes `/topic/chat/{chatId}`, mutates React Query cache on CREATED/DELETED/EDITED events. Dev-only: `window.simulateWSEvent()` + `window.__testQueryClient` for console testing.
 - **Auth:** OAuth2/Keycloak via `/oauth2/authorization/keycloak` (local: `/oauth2/authorization/keycloak`). Logout POSTs to `/logout` (dev) or `/api/logout`.
 

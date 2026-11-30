@@ -1,14 +1,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-
-const getSpaceInitials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase() || "?";
+import { getInitials, spaceFillClass, spiceFor } from "@/lib/spice";
 
 interface SpaceAvatarProps {
   name: string;
@@ -19,13 +11,15 @@ interface SpaceAvatarProps {
   glow?: boolean;
   /** Tunes glow spread/intensity per size (blur-*, opacity-*, scale-*) */
   glowClassName?: string;
-  /** `round` for lists and headers, `squircle` for the large settings avatar */
+  /** Space avatars are squircles (`radius-space`) at every size; `round` is kept for legacy callers */
   shape?: "round" | "squircle";
+  /** Stable id for the spice colour of the initials fallback (the space id); defaults to the name */
+  seed?: string | number;
 }
 
 const shapeClass = {
   round: "rounded-full",
-  squircle: "rounded-[var(--space-avatar-radius)]",
+  squircle: "rounded-space",
 } as const;
 
 export function SpaceAvatar({
@@ -35,16 +29,18 @@ export function SpaceAvatar({
   fallbackClassName,
   glow = false,
   glowClassName,
-  shape = "round",
+  shape = "squircle",
+  seed,
 }: SpaceAvatarProps) {
   const radius = shapeClass[shape];
+  const fill = spaceFillClass[spiceFor(seed ?? name)];
   const avatar = (
     <Avatar className={cn(radius, className)}>
       {avatarUrl ? <AvatarImage src={avatarUrl} alt={`Аватар спейса ${name}`} className="object-cover" /> : null}
       <AvatarFallback
-        className={cn(radius, "bg-primary font-semibold text-primary-foreground", fallbackClassName)}
+        className={cn(radius, fill, "font-bold", fallbackClassName)}
       >
-        {getSpaceInitials(name)}
+        {getInitials(name)}
       </AvatarFallback>
     </Avatar>
   );
@@ -58,7 +54,7 @@ export function SpaceAvatar({
         className={cn(
           "pointer-events-none absolute inset-0 -z-10 scale-110 overflow-hidden opacity-60 blur-md transition-opacity duration-300",
           radius,
-          !avatarUrl && "bg-primary",
+          !avatarUrl && fill,
           glowClassName
         )}
       >

@@ -1,23 +1,19 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
-const SpaceNavItemSkeleton = () => (
-  <div className="flex items-center rounded-md px-3 py-2">
-    <Skeleton className="mr-2 h-4 w-4" />
-    <Skeleton className="h-4 flex-1" />
+/** Mirrors SpaceRow: squircle avatar and name */
+const SpaceRowSkeleton = () => (
+  <div className="flex items-center gap-[11px] py-2 pl-2 pr-2.5">
+    <Skeleton className="h-10 w-10 shrink-0 rounded-space" />
+    <Skeleton className="h-3.5 w-32" />
   </div>
 )
 
 export const SpaceListSkeleton = () => {
   return (
-    <div className="flex-1 py-4">
-      <div className="px-4 space-y-4">
-        <nav className="space-y-1">
-          <Skeleton className="mb-2 px-2 h-3 w-20" />
-          {Array.from({ length: 5 }).map((_, i) => (
-            <SpaceNavItemSkeleton key={i} />
-          ))}
-        </nav>
-      </div>
+    <div className="grid min-h-0 flex-1 content-start gap-px" aria-hidden>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <SpaceRowSkeleton key={i} />
+      ))}
     </div>
   )
 }

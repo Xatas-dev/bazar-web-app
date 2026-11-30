@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-export type PanelName = "profile" | "space-settings";
-export type SettingsTab = "overview" | "members" | "requests" | "roles";
+/** `space-sheet`: the phone bottom sheet opened from the space pill */
+export type PanelName = "space-settings" | "space-sheet";
+export type SettingsTab = "overview" | "members" | "requests" | "roles" | "modules";
 export type RoleScreen =
   | { kind: "list" }
   | { kind: "info"; roleId: number }
@@ -35,10 +36,14 @@ export function usePanel() {
     [location.pathname, location.search, location.hash]
   );
 
+  /** Open a panel, optionally on a given screen (e.g. `{ settingsTab: "members" }`). */
   const open = useCallback(
-    (panel: PanelName) => {
-      if (state.panel === panel) return;
-      const next: PanelHistoryState = { fromList: state.fromList, panel };
+    (panel: PanelName, screen?: Omit<PanelHistoryState, "panel" | "panelDepth" | "fromList">) => {
+      if (state.panel === panel) {
+        if (screen) navigate(here, { replace: true, state: { ...state, ...screen, roleScreen: screen.roleScreen } });
+        return;
+      }
+      const next: PanelHistoryState = { fromList: state.fromList, panel, ...screen };
       if (state.panel) {
         // Switching panels keeps the same history depth
         navigate(here, { replace: true, state: { ...next, panelDepth: state.panelDepth } });

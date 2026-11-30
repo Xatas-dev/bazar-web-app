@@ -17,6 +17,7 @@ import {
     updateMessageReactionInMessage,
     removeMessagesFromCache,
 } from '@/lib/chat-reactions';
+import { lastMessageKey } from '@/hooks/useChatMessages';
 
 // Helper function to process WebSocket events (extracted for testing)
 const processWebSocketEvent = (event: WebSocketChatEvent, chatId: number, queryClient: any, currentUserId?: string) => {
@@ -59,12 +60,20 @@ const processWebSocketEvent = (event: WebSocketChatEvent, chatId: number, queryC
                 pages: newPages
             };
         });
+
+        // The space list shows this as the space's last message
+        queryClient.setQueryData(lastMessageKey(chatId), newMessage);
     } else if (event.type === ChatEventType.DELETED) {
         const payload = event.payload as MessageDeletedPayload;
 
         queryClient.setQueryData(['chat', chatId, 'messages'], (oldData: any) =>
             removeMessagesFromCache(oldData, payload.ids)
         );
+
+        const last = queryClient.getQueryData(lastMessageKey(chatId)) as MessageResponse | null | undefined;
+        if (last && payload.ids.includes(last.id)) {
+            queryClient.invalidateQueries({ queryKey: lastMessageKey(chatId) });
+        }
     } else if (event.type === ChatEventType.EDITED) {
         const payload = event.payload as MessageEditedPayload;
 
@@ -87,7 +96,7 @@ const processWebSocketEvent = (event: WebSocketChatEvent, chatId: number, queryC
 
                     // Update main message content
                     if (msg.id === payload.messageId) {
-                        updatedMsg = { ...msg, content: payload.newContent };
+                        updatedMsg = { ...msg, content: payload.newContent, isEdited: true };
                     }
 
                     // Update contentPreview in reply if this message is replying to the edited message
@@ -114,6 +123,10 @@ const processWebSocketEvent = (event: WebSocketChatEvent, chatId: number, queryC
                 pages: newPages
             };
         });
+
+        queryClient.setQueryData(lastMessageKey(chatId), (last: MessageResponse | null | undefined) =>
+            last && last.id === payload.messageId ? { ...last, content: payload.newContent } : last
+        );
     } else if (event.type === ChatEventType.REACTION_CHANGED) {
         const payload = event.payload as MessageReactionChangedPayload;
 

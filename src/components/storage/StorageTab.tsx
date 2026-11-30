@@ -1,32 +1,21 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isAxiosError } from 'axios';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
+  AlertCircle,
   CornerLeftUp,
   Download,
   EllipsisVertical,
-  File as FileIcon,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
   Folder,
   FolderInput,
   FolderOpen,
   FolderPlus,
-  HardDrive,
   Loader2,
+  Lock,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { ComponentType } from 'react';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,24 +24,37 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { PersonAvatar } from '@/components/PersonAvatar';
 import { confirmDialog, promptDialog } from '@/lib/dialogs';
-import { StorageTabSkeleton } from './StorageTabSkeleton';
-import { getInitialsFromDisplayName } from '@/lib/user-display';
 import { notify } from '@/lib/notifications';
-import { cn, formatBytes } from '@/lib/utils';
-import { useUser } from '@/hooks/useUser';
-import { useSpaces } from '@/hooks/useSpaces';
+import { cn } from '@/lib/utils';
 import {
-  getFileStatus,
+  formatFileDate,
+  formatFileSize,
+  getExtLabel,
+  getFileKind,
+  getMediaKind,
+  getNodeName,
+  pluralizeItems,
+} from '@/lib/files';
+import { useUser } from '@/hooks/useUser';
+import { BREAKPOINTS, useMediaQuery } from '@/hooks/useMediaQuery';
+import { useTouchDrag } from '@/hooks/useTouchDrag';
+import {
+  nodesKey,
+  removeNodesFromPages,
   useCreateNode,
   useDeleteNode,
   useDownloadUrl,
-  useInitiateUpload,
   useMoveNode,
   useNodes,
-  useUploadUrl,
+  type NodesPages,
 } from '@/hooks/useStorage';
-import { V1GetNodesAuthorResponse, V1GetNodesResponse } from '@/types/storage';
+import { useStorageUpload } from '@/hooks/useStorageUpload';
+import type { V1GetNodesAuthorResponse, V1GetNodesResponse } from '@/types/storage';
+import { StorageTabSkeleton } from './StorageTabSkeleton';
+import { FileTag } from './FileTag';
+import { MediaViewer, type ViewerItem } from './MediaViewer';
 
 interface StorageTabProps {
   spaceId: number;
@@ -61,773 +63,638 @@ interface StorageTabProps {
   canDelete?: boolean;
 }
 
-interface StorageUploadButtonProps extends StorageTabProps {
-  currentFolderId?: string | null;
-  className?: string;
-}
+/** Desktop: tag · name · author · changed · size · actions. Phones: tag · name with meta · actions */
+const ROW_GRID = 'grid grid-cols-[40px_minmax(0,1fr)_44px] gap-3 md:grid-cols-[40px_minmax(0,1fr)_160px_140px_100px_36px] md:gap-3.5';
+/** Start loading the next page this far before the end of the list */
+const PRELOAD_MARGIN = '0px 0px 600px 0px';
 
-const formatUploadedAt = (dateString: string | null) => {
-  if (!dateString) return '—';
-
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return '—';
-
-  return new Intl.DateTimeFormat('ru-RU', {
-   day: 'numeric',
-   month: 'long',
-   hour: '2-digit',
-   minute: '2-digit',
-   hour12: false,
-  })
-   .format(date)
-   .replace(' г. в ', ' в ')
-   .replace(' в 0', ' в ');
-};
-
-const getNodeDisplayName = (node: V1GetNodesResponse) => {
-  return (node.nodeName ?? node.fileName ?? 'Безымянный').trim() || 'Безымянный';
-};
-
-const FILE_KINDS: Array<{ icon: ComponentType<{ className?: string }>; extensions: string[] }> = [
-  { icon: FileImage, extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'bmp', 'avif'] },
-  { icon: FileVideo, extensions: ['mp4', 'mov', 'avi', 'mkv', 'webm'] },
-  { icon: FileAudio, extensions: ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac'] },
-  { icon: FileArchive, extensions: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'] },
-  { icon: FileSpreadsheet, extensions: ['xls', 'xlsx', 'csv', 'ods', 'numbers'] },
-  { icon: FileCode, extensions: ['js', 'ts', 'tsx', 'jsx', 'json', 'html', 'css', 'py', 'java', 'kt', 'go', 'rs', 'sql', 'yaml', 'yml', 'xml', 'sh'] },
-  { icon: FileText, extensions: ['pdf', 'doc', 'docx', 'txt', 'md', 'rtf', 'odt', 'ppt', 'pptx'] },
-];
-
-const getFileIcon = (name: string) => {
-  const extension = name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : '';
-  return FILE_KINDS.find((kind) => kind.extensions.includes(extension))?.icon ?? FileIcon;
-};
-
-const pluralizeItems = (count: number) => {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} элемент`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} элемента`;
-  return `${count} элементов`;
-};
-
-const pollFileStatus = async (spaceId: number, nodeId: string): Promise<{ status: string; errors?: any[] }> => {
-  const interval = 2000;
-  const maxAttempts = 60;
-
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-   try {
-     const res = await getFileStatus({ spaceId, nodeId });
-     if (res?.status === 'UPLOADED') {
-       return { status: 'UPLOADED' };
-     }
-     if (res?.status === 'ERROR') {
-       return { status: 'ERROR', errors: res?.errors };
-     }
-   } catch {
-     // ignore transient errors while polling
-   }
-   await new Promise((resolve) => setTimeout(resolve, interval));
-  }
-
-  return { status: 'TIMEOUT' };
-};
-
-export function StorageUploadButton({ spaceId, canUpload = false, currentFolderId = null, className }: StorageUploadButtonProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const initiateUploadMutation = useInitiateUpload();
-  const uploadUrlMutation = useUploadUrl();
-  const queryClient = useQueryClient();
-
-  const onUploadClick = () => {
-   if (!canUpload) {
-     notify.error.forbidden();
-     return;
-   }
-   fileInputRef.current?.click();
-  };
-
-  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-   const file = e.target.files?.[0];
-   if (!file) return;
-
-   e.currentTarget.value = '';
-   setIsUploading(true);
-
-   try {
-     const createdNode = await initiateUploadMutation.mutateAsync({
-       spaceId,
-       fileName: file.name,
-       size: file.size,
-       parentId: currentFolderId,
-     });
-
-     if (createdNode.errors && createdNode.errors.length > 0) {
-       createdNode.errors.forEach((error) => notify.error.generic(error.description));
-       return;
-     }
-
-     const uploadInfo = await uploadUrlMutation.mutateAsync({
-       spaceId,
-       nodeId: createdNode.nodeId,
-     });
-
-     const putRes = await fetch(uploadInfo.uploadUrl, {
-       method: 'PUT',
-       headers: {
-         'Content-Type': file.type || 'application/octet-stream',
-       },
-       body: file,
-     });
-
-     if (!putRes.ok) {
-       notify.error.generic('Загрузка не удалась. Пожалуйста, попробуйте снова.');
-       return;
-     }
-
-     const result = await pollFileStatus(spaceId, createdNode.nodeId);
-     if (result.status === 'UPLOADED') {
-       await queryClient.invalidateQueries({ queryKey: ['nodes', spaceId] });
-       return;
-     }
-
-     if (result.status === 'ERROR') {
-       if (result.errors && result.errors.length > 0) {
-         result.errors.forEach((error) => notify.error.generic(error.description));
-       } else {
-         notify.error.generic('Обработка файла не удалась. Пожалуйста, попробуйте снова.');
-       }
-       return;
-     }
-
-     notify.error.timeout();
-   } catch (err: any) {
-     if (err?.response?.status === 400) {
-       const errors = err.response.data;
-       if (Array.isArray(errors) && errors.length > 0) {
-         errors.forEach((error: any) => {
-           if (error.description) notify.error.generic(error.description);
-         });
-       } else {
-         notify.error.generic();
-       }
-     } else if (err?.response?.status !== 403) {
-       notify.error.generic();
-     }
-   } finally {
-     setIsUploading(false);
-   }
-  };
-
-  return (
-   <>
-     <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelected} />
-     <Button
-       type="button"
-       onClick={onUploadClick}
-       disabled={isUploading || !canUpload}
-       className={cn('h-10 gap-2 rounded-full px-4', !canUpload && 'opacity-50', className)}
-     >
-       {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-       {isUploading ? 'Загрузка…' : 'Загрузить'}
-     </Button>
-   </>
-  );
-}
+const getAuthorName = (author: V1GetNodesAuthorResponse | null) => author?.displayName?.trim() || 'Неизвестно';
 
 export const StorageTab: React.FC<StorageTabProps> = ({ spaceId, canUpload = false, canDownload = false, canDelete = false }) => {
   const [currentParentId, setCurrentParentId] = useState<string | null>(null);
   const [folderTrail, setFolderTrail] = useState<Array<{ id: string; name: string }>>([]);
-  const [currentPage, setCurrentPage] = useState(0);
   const [pendingDeleteNodeIds, setPendingDeleteNodeIds] = useState<Set<string>>(new Set());
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null);
   // Folder (or breadcrumb; `root` for the space) currently highlighted as a drop target
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
-  // Node picked for "Переместить в…" (the touch-friendly alternative to drag-and-drop)
+  // Files dragged in from the desktop are over the list
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
+  // Node picked for "Переместить в…" (the keyboard/touch alternative to drag-and-drop)
   const [moveNode, setMoveNode] = useState<V1GetNodesResponse | null>(null);
-  const pageSize = 20;
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  // Phones: the whole view is one scroll under the floating header; desktop scrolls only the list
+  const isDesktop = useMediaQuery(BREAKPOINTS.md);
   const queryClient = useQueryClient();
   const { user: currentUser } = useUser();
-  const { data: spacesData } = useSpaces();
-  const currentSpaceName = spacesData?.spaces.find((space) => space.id === spaceId)?.name ?? `Спейс #${spaceId}`;
 
-  const { data: nodesData, isLoading, error } = useNodes({
-   spaceId,
-   parentId: currentParentId,
-   page: currentPage,
-   pageSize,
+  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useNodes({
+    spaceId,
+    parentId: currentParentId,
   });
+  const { upload, isUploading, progress } = useStorageUpload(spaceId, currentParentId);
 
   const downloadUrlMutation = useDownloadUrl();
   const deleteNodeMutation = useDeleteNode();
   const createNodeMutation = useCreateNode();
   const moveNodeMutation = useMoveNode();
 
-  const files = useMemo(() => nodesData?.content || [], [nodesData]);
-  const totalPages = nodesData?.totalPages || 0;
+  const total = data?.pages[0]?.totalElements ?? 0;
+  // Folders first, then files; API order within each group
+  const nodes = useMemo(() => {
+    const all = data?.pages.flatMap((page) => page.content ?? []) ?? [];
+    return [...all].sort((a, b) => Number(b.type === 'FOLDER') - Number(a.type === 'FOLDER'));
+  }, [data]);
 
-  const getAuthorName = (author: V1GetNodesAuthorResponse | null) => {
-   return author?.displayName?.trim() || 'Неизвестно';
+  const isOwnedByCurrentUser = useCallback(
+    (author: V1GetNodesAuthorResponse | null) => {
+      if (!author || !currentUser) return false;
+      const authorName = (author.displayName || '').trim().toLowerCase();
+      const currentName = (currentUser.displayName || '').trim().toLowerCase();
+      return authorName !== '' && authorName === currentName;
+    },
+    [currentUser]
+  );
+  // Authors can always get their own files back
+  const canDownloadNode = useCallback(
+    (node: V1GetNodesResponse) => canDownload || isOwnedByCurrentUser(node.author),
+    [canDownload, isOwnedByCurrentUser]
+  );
+
+  // Pictures and videos open in the viewer for people who may download them
+  const viewerItems = useMemo<ViewerItem[]>(
+    () =>
+      nodes.flatMap((node) => {
+        const kind = getMediaKind(node);
+        return kind && canDownloadNode(node) ? [{ node, kind }] : [];
+      }),
+    [nodes, canDownloadNode]
+  );
+
+  // Infinite list: fetch the next page well before the end is reached
+  useEffect(() => {
+    const root = scrollRef.current;
+    const sentinel = sentinelRef.current;
+    if (!root || !sentinel || !hasNextPage || isFetchingNextPage) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage();
+      },
+      { root, rootMargin: PRELOAD_MARGIN }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, nodes.length, isDesktop]);
+
+  const goToFolder = (trail: Array<{ id: string; name: string }>) => {
+    setFolderTrail(trail);
+    setCurrentParentId(trail.at(-1)?.id ?? null);
+    setViewerIndex(null);
+    scrollRef.current?.scrollTo({ top: 0 });
   };
 
-  const isOwnedByCurrentUser = (author: V1GetNodesAuthorResponse | null) => {
-   if (!author || !currentUser) return false;
-
-   const authorName = (author.displayName || '').trim().toLowerCase();
-   const currentName = (currentUser.displayName || '').trim().toLowerCase();
-   return authorName === currentName;
-  };
-
-  const handleOpenFolder = (node: V1GetNodesResponse) => {
-   if (node.type !== 'FOLDER') return;
-   setCurrentPage(0);
-   setFolderTrail((prev) => [...prev, { id: node.nodeId, name: getNodeDisplayName(node) }]);
-   setCurrentParentId(node.nodeId);
-  };
-
-  const handleBreadcrumbClick = (index: number) => {
-   const nextTrail = folderTrail.slice(0, index + 1);
-   setFolderTrail(nextTrail);
-   setCurrentParentId(nextTrail.at(-1)?.id ?? null);
-   setCurrentPage(0);
-  };
-
-  const handleRootClick = () => {
-   setFolderTrail([]);
-   setCurrentParentId(null);
-   setCurrentPage(0);
-  };
+  const handleOpenFolder = (node: V1GetNodesResponse) => goToFolder([...folderTrail, { id: node.nodeId, name: getNodeName(node) }]);
 
   const handleCreateFolder = async () => {
-   const name = await promptDialog({
-     title: 'Новая папка',
-     placeholder: 'Название папки',
-     confirmLabel: 'Создать',
-   });
-   if (!name) return;
+    const name = await promptDialog({
+      title: 'Новая папка',
+      placeholder: 'Название папки',
+      confirmLabel: 'Создать',
+    });
+    if (!name) return;
 
-   try {
-     const created = await createNodeMutation.mutateAsync({
-       spaceId,
-       name: name.trim(),
-       type: 'FOLDER',
-       parentId: currentParentId,
-     });
-
-     if (created.errors && created.errors.length > 0) {
-       created.errors.forEach((error) => notify.error.generic(error.description));
-       return;
-     }
-
-     await queryClient.invalidateQueries({ queryKey: ['nodes', spaceId] });
-   } catch (err: any) {
-     if (err?.response?.status === 400 || err?.response?.status === 404) {
-       notify.error.generic('Техническая ошибка. Попоробуйте позже');
-     } else if (err?.response?.status !== 403) {
-       notify.error.generic();
-     }
-   }
+    try {
+      const created = await createNodeMutation.mutateAsync({
+        spaceId,
+        name: name.trim(),
+        type: 'FOLDER',
+        parentId: currentParentId,
+      });
+      if (created.errors && created.errors.length > 0) {
+        created.errors.forEach((err) => notify.error.generic(err.description));
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: nodesKey(spaceId, currentParentId) });
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      if (status === undefined) notify.error.generic('Не удалось создать папку. Попробуйте позже.');
+    }
   };
 
-  const handleDownload = async (nodeId: string, fileName: string | null, author: V1GetNodesAuthorResponse | null) => {
-   if (!canDownload && !isOwnedByCurrentUser(author)) {
-     notify.error.forbidden();
-     return;
-   }
-
-   try {
-     const response = await downloadUrlMutation.mutateAsync({ spaceId, nodeId });
-     const link = document.createElement('a');
-     link.href = response.downloadUrl;
-     link.download = fileName || 'file';
-     document.body.appendChild(link);
-     link.click();
-     document.body.removeChild(link);
-   } catch (err: any) {
-     if (err?.response?.status !== 403) {
-       notify.error.generic('Не удалось скачать файл. Пожалуйста, попробуйте снова.');
-     }
-   }
+  const handleDownload = async (node: V1GetNodesResponse) => {
+    if (!canDownloadNode(node)) return;
+    try {
+      const response = await downloadUrlMutation.mutateAsync({ spaceId, nodeId: node.nodeId });
+      const link = document.createElement('a');
+      link.href = response.downloadUrl;
+      link.download = node.nodeName ?? node.fileName ?? 'file';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      // HTTP errors already got a toast from the axios interceptor
+      if (!isAxiosError(err)) notify.error.generic('Не удалось скачать файл. Попробуйте снова.');
+    }
   };
 
-  const handleDeleteFile = async (nodeId: string, fileName: string | null) => {
-   if (!canDelete) {
-     notify.error.forbidden();
-     return;
-   }
+  const handleDelete = async (node: V1GetNodesResponse) => {
+    const { nodeId } = node;
+    if (!canDelete || pendingDeleteNodeIds.has(nodeId)) return;
+    const confirmed = await confirmDialog({
+      title: `Удалить «${getNodeName(node)}»?`,
+      description:
+        node.type === 'FOLDER'
+          ? 'Папка и всё, что в ней, будут удалены из файлов спейса.'
+          : 'Файл будет удалён из файлов спейса.',
+      confirmLabel: 'Удалить',
+      destructive: true,
+    });
+    if (!confirmed) return;
 
-   if (pendingDeleteNodeIds.has(nodeId)) return;
-   const confirmed = await confirmDialog({
-     title: `Удалить «${fileName || 'безымянный'}»?`,
-     description: 'Элемент будет удалён из хранилища спейса.',
-     confirmLabel: 'Удалить',
-     destructive: true,
-   });
-   if (!confirmed) return;
-
-   setPendingDeleteNodeIds((prev) => {
-     const next = new Set(prev);
-     next.add(nodeId);
-     return next;
-   });
-
-   try {
-     await deleteNodeMutation.mutateAsync({ spaceId, nodeId });
-   } catch (err: any) {
-     if (err?.response?.status !== 403) {
-       notify.error.generic('Не удалось удалить элемент. Пожалуйста, попробуйте снова.');
-     }
-   } finally {
-     setPendingDeleteNodeIds((prev) => {
-       const next = new Set(prev);
-       next.delete(nodeId);
-       return next;
-     });
-   }
+    setPendingDeleteNodeIds((prev) => new Set(prev).add(nodeId));
+    try {
+      await deleteNodeMutation.mutateAsync({ spaceId, nodeId });
+    } catch (err) {
+      if (!isAxiosError(err)) notify.error.generic('Не удалось удалить. Попробуйте снова.');
+    } finally {
+      setPendingDeleteNodeIds((prev) => {
+        const next = new Set(prev);
+        next.delete(nodeId);
+        return next;
+      });
+    }
   };
 
   const moveNodeToTarget = async (nodeId: string, targetParentId: string | null) => {
-   if (!nodeId) return;
-
-   const sourceParentId = currentParentId;
-   const sourceKey = ['nodes', spaceId, sourceParentId, currentPage, pageSize] as const;
-   const targetKey = ['nodes', spaceId, targetParentId, 0, pageSize] as const;
-
-   try {
-     const sourceData = queryClient.getQueryData<any>(sourceKey);
-     const movedNode = sourceData?.content?.find((item: any) => item.nodeId === nodeId);
-
-     await moveNodeMutation.mutateAsync({
-       spaceId,
-       nodeId,
-       parentId: targetParentId,
-     });
-
-     if (sourceData) {
-       queryClient.setQueryData(sourceKey, {
-         ...sourceData,
-         content: (sourceData.content || []).filter((item: any) => item.nodeId !== nodeId),
-       });
-     }
-
-     if (movedNode && targetParentId !== sourceParentId) {
-       const targetData = queryClient.getQueryData<any>(targetKey) || { content: [] };
-       queryClient.setQueryData(targetKey, {
-         ...targetData,
-         content: [movedNode, ...(targetData.content || [])],
-       });
-     }
-   } catch (err: any) {
-     const status = err?.response?.status;
-     if (status === 400 || status === 404) {
-       notify.error.generic('Техническая ошибка. Попоробуйте позже');
-     } else if (status === 409) {
-       notify.error.generic('Этот узел нельзя перенести в выбранный!');
-     } else if (status !== 403) {
-       notify.error.generic();
-     }
-   }
+    if (!nodeId || targetParentId === currentParentId) return;
+    try {
+      await moveNodeMutation.mutateAsync({ spaceId, nodeId, parentId: targetParentId });
+      queryClient.setQueryData<NodesPages>(nodesKey(spaceId, currentParentId), (old) => removeNodesFromPages(old, [nodeId]));
+      await queryClient.invalidateQueries({ queryKey: nodesKey(spaceId, targetParentId) });
+    } catch (err) {
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      if (status === 409) notify.error.generic('Сюда этот элемент переместить нельзя.');
+      else if (status === undefined) notify.error.generic('Не удалось переместить. Попробуйте снова.');
+    }
   };
-
-  const handleDropOnFolder = async (targetParentId: string | null) => {
-   setDropTargetId(null);
-   if (!draggedNodeId) return;
-   await moveNodeToTarget(draggedNodeId, targetParentId);
-   setDraggedNodeId(null);
-  };
-
-  const parentFolder = folderTrail.length > 0 ? folderTrail.at(-2) ?? null : undefined;
-  const moveTargets = moveNode
-   ? files.filter((node) => node.type === 'FOLDER' && node.nodeId !== moveNode.nodeId)
-   : [];
 
   const handleMoveTo = async (targetParentId: string | null) => {
-   if (!moveNode) return;
-   const nodeId = moveNode.nodeId;
-   setMoveNode(null);
-   await moveNodeToTarget(nodeId, targetParentId);
+    if (!moveNode) return;
+    const nodeId = moveNode.nodeId;
+    setMoveNode(null);
+    await moveNodeToTarget(nodeId, targetParentId);
   };
 
-  // Folders first, then files; API order within each group
-  const sortedNodes = [...files].sort((a, b) => Number(b.type === 'FOLDER') - Number(a.type === 'FOLDER'));
+  // Touch: hold a row, drag it onto a folder or a breadcrumb (the browser's DnD needs a mouse)
+  const touchDrag = useTouchDrag({
+    enabled: canUpload,
+    scrollRef,
+    onDrop: (nodeId, key) => void moveNodeToTarget(nodeId, key === 'root' ? null : key),
+  });
+  // What's being dragged and where it would land, by mouse or by finger
+  const activeDragId = draggedNodeId ?? touchDrag.dragging?.id ?? null;
+  const activeDropTarget = dropTargetId ?? touchDrag.overKey;
 
+  // Drag a row onto a folder or a breadcrumb to move it
   const dropTargetProps = (targetId: string | null) => {
-   const key = targetId ?? 'root';
-   return {
-     onDragOver: (event: React.DragEvent) => {
-       if (!draggedNodeId || draggedNodeId === targetId) return;
-       event.preventDefault();
-       if (dropTargetId !== key) setDropTargetId(key);
-     },
-     onDragLeave: () => setDropTargetId((current) => (current === key ? null : current)),
-     onDrop: async (event: React.DragEvent) => {
-       event.preventDefault();
-       await handleDropOnFolder(targetId);
-     },
-   };
+    const key = targetId ?? 'root';
+    return {
+      // Found by the touch drag's hit test
+      'data-drop-target': key,
+      onDragOver: (event: React.DragEvent) => {
+        if (!draggedNodeId || draggedNodeId === targetId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (dropTargetId !== key) setDropTargetId(key);
+      },
+      onDragLeave: () => setDropTargetId((current) => (current === key ? null : current)),
+      onDrop: async (event: React.DragEvent) => {
+        if (!draggedNodeId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const nodeId = draggedNodeId;
+        setDropTargetId(null);
+        setDraggedNodeId(null);
+        await moveNodeToTarget(nodeId, targetId);
+      },
+    };
   };
+
+  // Files dragged in from the computer upload into the open folder
+  const fileDropProps = canUpload
+    ? {
+        onDragOver: (event: React.DragEvent) => {
+          if (draggedNodeId || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          if (!isFileDragOver) setIsFileDragOver(true);
+        },
+        onDragLeave: (event: React.DragEvent) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsFileDragOver(false);
+        },
+        onDrop: (event: React.DragEvent) => {
+          if (draggedNodeId || event.dataTransfer.files.length === 0) return;
+          event.preventDefault();
+          setIsFileDragOver(false);
+          void upload(event.dataTransfer.files);
+        },
+      }
+    : {};
+
+  const parentFolder = folderTrail.length > 0 ? folderTrail.at(-2) ?? null : undefined;
+  const moveTargets = moveNode ? nodes.filter((node) => node.type === 'FOLDER' && node.nodeId !== moveNode.nodeId) : [];
 
   if (isLoading) {
-   return <StorageTabSkeleton />;
+    return <StorageTabSkeleton />;
   }
 
   if (error) {
-   return (
-     <div className="mx-auto w-full max-w-4xl px-3 pt-2 sm:px-6">
-       <div className="rounded-lg border border-destructive bg-[hsl(var(--panel-surface-muted))] p-6 text-destructive">
-         <h3 className="text-lg font-semibold">Ошибка загрузки файлов</h3>
-         <p className="text-sm text-muted-foreground">Не удалось загрузить файлы из хранилища. Пожалуйста, попробуйте позже.</p>
-       </div>
-     </div>
-   );
+    return (
+      <div className="grid h-full place-items-center p-6">
+        <div className="grid justify-items-center gap-2.5 text-center">
+          <span className="grid h-[52px] w-[52px] place-items-center rounded-[18px] bg-destructive-soft text-destructive">
+            <AlertCircle className="h-[22px] w-[22px]" />
+          </span>
+          <h3 className="text-heading">Не удалось загрузить файлы</h3>
+          <p className="max-w-[34ch] text-[13.5px] font-medium leading-[19px] text-muted-foreground">
+            Попробуйте обновить страницу чуть позже.
+          </p>
+        </div>
+      </div>
+    );
   }
 
-  const crumbClass = (active: boolean, isDropTarget: boolean) =>
-   cn(
-     'max-w-[9rem] shrink-0 truncate rounded-full px-3 py-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-[14rem]',
-     active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-     isDropTarget && 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/40'
-   );
+  const lockNote = !canDownload
+    ? canUpload
+      ? 'Вы можете смотреть файлы и загружать свои, но не скачивать чужие.'
+      : 'Вы можете смотреть файлы, но не скачивать и не загружать их.'
+    : null;
+
+  const crumbClass = (isDropTarget: boolean) =>
+    cn(
+      'max-w-[14rem] shrink-0 truncate rounded-row px-1.5 py-1 transition-colors duration-fast hover:bg-hover hover:text-foreground',
+      isDropTarget && 'bg-primary-soft text-primary-text'
+    );
+
+  const dropZone = canUpload ? (
+    <button
+      type="button"
+      onClick={() => fileInputRef.current?.click()}
+      disabled={isUploading}
+      className={cn(
+        'mb-4 mr-3 mt-4 flex w-[calc(100%-0.75rem)] items-center justify-center gap-2 rounded-float border-[1.5px] border-dashed border-primary-text bg-primary-soft p-4 text-[13.5px] font-[650] leading-none text-primary-text transition-shadow duration-fast max-md:hidden pointer-coarse:hidden md:mr-6 md:w-[calc(100%-1.5rem)]',
+        isFileDragOver && 'ring-2 ring-primary-text'
+      )}
+    >
+      <Upload className="h-4 w-4" />
+      {isFileDragOver ? 'Отпустите, чтобы загрузить' : 'Перетащите файлы сюда, чтобы загрузить'}
+    </button>
+  ) : null;
 
   return (
-   <div className="relative flex h-full min-h-0 flex-col">
-     {/* Scrolls under the floating tab pill (top) and action bar (bottom), like the chat */}
-     <div className="relative z-0 -mt-14 min-h-0 flex-1 overflow-y-auto overscroll-contain pt-14 message-fade-mask md:-mt-16 md:pt-16">
-       <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-3 pb-28 sm:px-6 md:pb-32">
-         {/* Path */}
-         <nav aria-label="Путь" className="flex min-w-0 items-center gap-1 text-sm">
-           {folderTrail.length > 0 ? (
-             <Button
-               type="button"
-               variant="ghost"
-               size="icon"
-               className="h-9 w-9 shrink-0 rounded-full"
-               onClick={() => (folderTrail.length > 1 ? handleBreadcrumbClick(folderTrail.length - 2) : handleRootClick())}
-               aria-label="Назад"
-             >
-               <ArrowLeft className="h-4 w-4" />
-             </Button>
-           ) : (
-             <span className="flex h-9 w-9 shrink-0 items-center justify-center text-muted-foreground" aria-hidden>
-               <HardDrive className="h-4 w-4" />
-             </span>
-           )}
-           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
-             <button
-               type="button"
-               onClick={handleRootClick}
-               className={crumbClass(currentParentId === null, dropTargetId === 'root')}
-               aria-current={currentParentId === null ? 'page' : undefined}
-               {...dropTargetProps(null)}
-             >
-               {currentSpaceName}
-             </button>
-             {folderTrail.map((folder, index) => {
-               const isLast = index === folderTrail.length - 1;
-               return (
-                 <div key={folder.id} className="flex shrink-0 items-center gap-0.5">
-                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                   <button
-                     type="button"
-                     onClick={() => handleBreadcrumbClick(index)}
-                     className={crumbClass(isLast, dropTargetId === folder.id)}
-                     aria-current={isLast ? 'page' : undefined}
-                     {...(isLast ? {} : dropTargetProps(folder.id))}
-                   >
-                     {folder.name}
-                   </button>
-                 </div>
-               );
-             })}
-           </div>
-         </nav>
+    <div className="relative flex h-full min-h-0 flex-col" {...fileDropProps}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          const files = event.target.files;
+          if (files && files.length > 0) void upload(Array.from(files));
+          event.target.value = '';
+        }}
+      />
 
-         {sortedNodes.length === 0 ? (
-           <div className="flex flex-col items-center gap-4 px-4 py-16 text-center">
-             <div className="surface-panel-muted rounded-full p-4">
-               {currentParentId ? (
-                 <FolderOpen className="h-8 w-8 text-muted-foreground" />
-               ) : (
-                 <HardDrive className="h-8 w-8 text-muted-foreground" />
-               )}
-             </div>
-             <div className="space-y-1">
-               <h3 className="text-lg font-medium">{currentParentId ? 'Папка пустая' : 'Здесь пока пусто'}</h3>
-               <p className="max-w-xs text-sm text-muted-foreground">
-                 {canUpload
-                   ? 'Загрузите файл или создайте папку — кнопки внизу.'
-                   : 'Участники с правом загрузки ещё ничего не добавили.'}
-               </p>
-             </div>
-           </div>
-         ) : (
-           <div className="surface-panel overflow-hidden rounded-lg">
-             <ul className="divide-y divide-[hsl(var(--panel-border))]">
-               {sortedNodes.map((node) => {
-                 const nodeName = getNodeDisplayName(node);
-                 const isPendingDelete = pendingDeleteNodeIds.has(node.nodeId);
-                 const isCurrentUserFile = isOwnedByCurrentUser(node.author);
-                 const isFolder = node.type === 'FOLDER';
-                 const NodeIcon = isFolder ? Folder : getFileIcon(nodeName);
-                 const rawName = node.nodeName ?? node.fileName ?? null;
-                 const isDropTarget = isFolder && dropTargetId === node.nodeId;
+      <div
+        ref={isDesktop ? undefined : scrollRef}
+        className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col max-md:phone-top-fade max-md:overflow-y-auto max-md:overscroll-contain max-md:pb-[calc(var(--tray-h,80px)+88px)] max-md:pt-[var(--phone-top,56px)]"
+      >
+        {/* Phones: a large title (the open folder or «Файлы») with the item count */}
+        <div className="flex items-center gap-2 pb-1 pl-[18px] pr-2.5 pt-1 md:hidden">
+          <h2 className="min-w-0 flex-1 truncate text-large-title">{folderTrail.at(-1)?.name ?? 'Файлы'}</h2>
+          {total > 0 ? (
+            <span className="shrink-0 font-mono text-[12px] font-medium leading-none text-muted-foreground" aria-label={pluralizeItems(total)}>
+              {total}
+            </span>
+          ) : null}
+          {canUpload ? (
+            <Button variant="ghost" size="icon" onClick={handleCreateFolder} disabled={createNodeMutation.isPending} aria-label="Новая папка" title="Новая папка">
+              <FolderPlus className="h-[18px] w-[18px]" />
+            </Button>
+          ) : null}
+        </div>
 
-                 return (
-                   <li
-                     key={node.nodeId}
-                     draggable
-                     onDragStart={() => setDraggedNodeId(node.nodeId)}
-                     onDragEnd={() => {
-                       setDraggedNodeId(null);
-                       setDropTargetId(null);
-                     }}
-                     {...(isFolder ? dropTargetProps(node.nodeId) : {})}
-                     className={cn(
-                       'group flex items-center gap-1 pr-1 transition-colors hover:bg-accent/50 md:gap-2 md:pr-2',
-                       isPendingDelete && 'pointer-events-none opacity-[var(--panel-disabled-opacity)]',
-                       draggedNodeId === node.nodeId && 'opacity-[var(--panel-disabled-opacity)]',
-                       isDropTarget && 'bg-primary/10 ring-1 ring-inset ring-primary/40'
-                     )}
-                   >
-                     <button
-                       type="button"
-                       onClick={() => (isFolder ? handleOpenFolder(node) : handleDownload(node.nodeId, rawName, node.author))}
-                       className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                       aria-label={isFolder ? `Открыть папку ${nodeName}` : `Скачать ${nodeName}`}
-                     >
-                       <span
-                         className={cn(
-                           'flex h-10 w-10 shrink-0 items-center justify-center rounded-md',
-                           isFolder
-                             ? 'bg-primary/10 text-primary'
-                             : isCurrentUserFile
-                               ? 'bg-[hsl(var(--self-block))] text-[hsl(var(--self-block-foreground))]'
-                               : 'bg-muted text-muted-foreground'
-                         )}
-                       >
-                         <NodeIcon className="h-5 w-5" />
-                       </span>
-                       <span className="min-w-0 flex-1">
-                         <span className="block truncate font-medium text-foreground">{nodeName}</span>
-                         {isFolder ? (
-                           <span className="block truncate text-xs text-muted-foreground">Папка</span>
-                         ) : (
-                           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                             <span className="truncate">{formatBytes(node.size)}</span>
-                             {node.uploadedAt ? <span className="shrink-0">·</span> : null}
-                             {node.uploadedAt ? <span className="truncate">{formatUploadedAt(node.uploadedAt)}</span> : null}
-                             {node.author ? <span className="shrink-0">·</span> : null}
-                             {isCurrentUserFile ? (
-                               <span className="truncate">вы</span>
-                             ) : node.author ? (
-                               <>
-                                 <Avatar className="h-4 w-4 shrink-0">
-                                   {node.author.avatarUrl ? (
-                                     <AvatarImage
-                                       src={node.author.avatarUrl}
-                                       alt={getAuthorName(node.author)}
-                                       className="object-cover"
-                                     />
-                                   ) : null}
-                                   <AvatarFallback className="text-xs">
-                                     {getInitialsFromDisplayName(node.author.displayName, '??')}
-                                   </AvatarFallback>
-                                 </Avatar>
-                                 <span className="truncate">{getAuthorName(node.author)}</span>
-                               </>
-                             ) : (
-                               <span className="truncate">Неизвестно</span>
-                             )}
-                           </span>
-                         )}
-                       </span>
-                       {isFolder ? <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground md:hidden" aria-hidden /> : null}
-                     </button>
+        {/* Path on the left, folder actions on the right (phones: the path only, inside a folder) */}
+        <div className={cn('flex flex-wrap items-center gap-3 px-3 py-3.5 max-md:pb-2 max-md:pt-0 md:px-6', folderTrail.length === 0 && 'max-md:hidden')}>
+          <nav aria-label="Путь" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[13px] text-muted-foreground">
+            {folderTrail.length === 0 ? (
+              <b className="shrink-0 px-1.5 py-1 font-semibold text-foreground" aria-current="page">
+                Все файлы
+              </b>
+            ) : (
+              <button type="button" onClick={() => goToFolder([])} className={crumbClass(activeDropTarget === 'root')} {...dropTargetProps(null)}>
+                Все файлы
+              </button>
+            )}
+            {folderTrail.map((folder, index) => {
+              const isLast = index === folderTrail.length - 1;
+              return (
+                <span key={folder.id} className="flex shrink-0 items-center gap-0.5">
+                  <span aria-hidden className="text-faint-foreground">/</span>
+                  {isLast ? (
+                    <b className="max-w-[14rem] truncate px-1.5 py-1 font-semibold text-foreground" aria-current="page">
+                      {folder.name}
+                    </b>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => goToFolder(folderTrail.slice(0, index + 1))}
+                      className={crumbClass(activeDropTarget === folder.id)}
+                      {...dropTargetProps(folder.id)}
+                    >
+                      {folder.name}
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+            {total > 0 ? (
+              <span className="shrink-0 pl-1 font-mono max-md:hidden text-[11.5px] font-medium leading-none text-faint-foreground" aria-label={pluralizeItems(total)}>
+                · {total}
+              </span>
+            ) : null}
+          </nav>
 
-                     {/* Pointer devices: actions appear on hover/focus */}
-                     <div className="hidden shrink-0 items-center gap-1 transition-opacity md:flex [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
-                       {!isFolder && (
-                         <Button
-                           type="button"
-                           variant="ghost"
-                           size="icon"
-                           onClick={() => handleDownload(node.nodeId, rawName, node.author)}
-                           className={cn('h-9 w-9 rounded-full', !canDownload && !isCurrentUserFile && 'opacity-50')}
-                           disabled={downloadUrlMutation.isPending}
-                           title="Скачать"
-                           aria-label={`Скачать ${nodeName}`}
-                         >
-                           <Download className="h-4 w-4" />
-                         </Button>
-                       )}
-                       <Button
-                         type="button"
-                         variant="ghost"
-                         size="icon"
-                         onClick={() => setMoveNode(node)}
-                         className="h-9 w-9 rounded-full"
-                         disabled={moveNodeMutation.isPending}
-                         title="Переместить"
-                         aria-label={`Переместить ${nodeName}`}
-                       >
-                         <FolderInput className="h-4 w-4" />
-                       </Button>
-                       <Button
-                         type="button"
-                         variant="ghost"
-                         size="icon"
-                         onClick={() => handleDeleteFile(node.nodeId, rawName)}
-                         className={cn('h-9 w-9 rounded-full text-destructive hover:text-destructive', !canDelete && 'opacity-50')}
-                         title="Удалить"
-                         aria-label={`Удалить ${nodeName}`}
-                       >
-                         {isPendingDelete ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                       </Button>
-                     </div>
+          {canUpload ? (
+            <div className="flex shrink-0 items-center gap-2 max-md:hidden">
+              <Button variant="secondary" onClick={handleCreateFolder} disabled={createNodeMutation.isPending}>
+                <FolderPlus className="h-4 w-4" />
+                Новая папка
+              </Button>
+              <Button onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+                {isUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {progress ? (progress.total > 1 ? `Загрузка ${Math.min(progress.done + 1, progress.total)} из ${progress.total}…` : 'Загрузка…') : 'Загрузить'}
+              </Button>
+            </div>
+          ) : null}
+        </div>
 
-                     {/* Phones: one menu button */}
-                     <DropdownMenu>
-                       <DropdownMenuTrigger asChild>
-                         <Button
-                           type="button"
-                           variant="ghost"
-                           size="icon"
-                           className="h-11 w-11 shrink-0 rounded-full md:hidden"
-                           aria-label={`Действия: ${nodeName}`}
-                         >
-                           {isPendingDelete ? <Loader2 className="h-5 w-5 animate-spin" /> : <EllipsisVertical className="h-5 w-5" />}
-                         </Button>
-                       </DropdownMenuTrigger>
-                       <DropdownMenuContent align="end" className="min-w-52">
-                         {!isFolder && (
-                           <DropdownMenuItem
-                             className="h-11 gap-3"
-                             disabled={downloadUrlMutation.isPending}
-                             onSelect={() => handleDownload(node.nodeId, rawName, node.author)}
-                           >
-                             <Download className="h-4 w-4" />
-                             Скачать
-                           </DropdownMenuItem>
-                         )}
-                         <DropdownMenuItem className="h-11 gap-3" onSelect={() => setMoveNode(node)}>
-                           <FolderInput className="h-4 w-4" />
-                           Переместить в…
-                         </DropdownMenuItem>
-                         <DropdownMenuSeparator />
-                         <DropdownMenuItem
-                           className="h-11 gap-3 text-destructive focus:text-destructive"
-                           onSelect={() => handleDeleteFile(node.nodeId, rawName)}
-                         >
-                           <Trash2 className="h-4 w-4" />
-                           Удалить
-                         </DropdownMenuItem>
-                       </DropdownMenuContent>
-                     </DropdownMenu>
-                   </li>
-                 );
-               })}
-             </ul>
-           </div>
-         )}
-       </div>
-     </div>
+        {lockNote ? (
+          <div role="status" className="flex items-center gap-2.5 px-3 pb-3 pt-0.5 text-[13.5px] font-medium leading-[1.35] text-muted-foreground md:px-6">
+            <Lock className="h-[18px] w-[18px] shrink-0 text-faint-foreground" />
+            {lockNote}
+          </div>
+        ) : null}
 
-     {/* Floating frosted action bar, same place and material as the chat composer */}
-     <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 md:bottom-6">
-       <div className="mx-auto w-full max-w-4xl px-3 md:px-6">
-         <div className="surface-panel-muted pointer-events-auto flex items-center gap-2 rounded-lg p-1.5 pl-4">
-           {totalPages > 1 ? (
-             <div className="flex min-w-0 items-center gap-1">
-               <Button
-                 variant="ghost"
-                 size="icon"
-                 className="h-9 w-9 rounded-full"
-                 onClick={() => setCurrentPage((prev) => Math.max(0, prev - 1))}
-                 disabled={currentPage === 0}
-                 aria-label="Предыдущая страница"
-               >
-                 <ChevronLeft className="h-4 w-4" />
-               </Button>
-               <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-                 {currentPage + 1} / {totalPages}
-               </span>
-               <Button
-                 variant="ghost"
-                 size="icon"
-                 className="h-9 w-9 rounded-full"
-                 onClick={() => setCurrentPage((prev) => Math.min(totalPages - 1, prev + 1))}
-                 disabled={currentPage === totalPages - 1}
-                 aria-label="Следующая страница"
-               >
-                 <ChevronRight className="h-4 w-4" />
-               </Button>
-             </div>
-           ) : (
-             <span className="min-w-0 truncate text-sm text-muted-foreground">
-               {sortedNodes.length > 0 ? pluralizeItems(nodesData?.totalElements ?? sortedNodes.length) : 'Нет файлов'}
-             </span>
-           )}
+        <div
+          ref={isDesktop ? scrollRef : undefined}
+          className="ml-2 min-h-0 md:ml-6 md:flex-1 md:overflow-y-auto md:overscroll-contain"
+        >
+          {nodes.length === 0 ? (
+            <div className="mr-3 grid justify-items-center gap-2.5 px-4 py-16 text-center md:mr-6">
+              <span className="grid h-[52px] w-[52px] place-items-center rounded-[18px] bg-primary-soft text-primary-text">
+                {currentParentId ? <FolderOpen className="h-[22px] w-[22px]" /> : <Folder className="h-[22px] w-[22px]" />}
+              </span>
+              <h3 className="text-heading">{currentParentId ? 'Папка пустая' : 'Здесь пока нет файлов'}</h3>
+              <p className="max-w-[34ch] text-[13.5px] font-medium leading-[19px] text-muted-foreground">
+                {canUpload ? 'Загрузите файлы или создайте папку.' : 'Участники с правом загрузки ещё ничего не добавили.'}
+              </p>
+            </div>
+          ) : (
+            <div role="table" aria-label="Файлы">
+              <div
+                role="row"
+                className={cn(
+                  ROW_GRID,
+                  'sticky top-0 z-[1] h-9 items-center border-b border-hairline bg-surface pr-3 text-xs font-semibold text-muted-foreground max-md:hidden md:pr-6'
+                )}
+              >
+                <span role="columnheader" aria-hidden />
+                <span role="columnheader">Название</span>
+                <span role="columnheader">Автор</span>
+                <span role="columnheader">Изменён</span>
+                <span role="columnheader">Размер</span>
+                <span role="columnheader" aria-hidden />
+              </div>
 
-           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-             <Button
-               type="button"
-               variant="ghost"
-               className={cn('h-10 gap-2 rounded-full px-3', !canUpload && 'opacity-50')}
-               onClick={handleCreateFolder}
-               disabled={!canUpload || createNodeMutation.isPending}
-               aria-label="Создать папку"
-             >
-               <FolderPlus className="h-4 w-4" />
-               <span className="hidden sm:inline">Папка</span>
-             </Button>
-             <StorageUploadButton spaceId={spaceId} canUpload={canUpload} currentFolderId={currentParentId} />
-           </div>
-         </div>
-       </div>
-     </div>
+              {nodes.map((node) => {
+                const name = getNodeName(node);
+                const isFolder = node.type === 'FOLDER';
+                const kind = getFileKind(node);
+                const mayDownload = canDownloadNode(node);
+                const viewerIndexOfNode = viewerItems.findIndex((item) => item.node.nodeId === node.nodeId);
+                const isPendingDelete = pendingDeleteNodeIds.has(node.nodeId);
+                const isDropTarget = isFolder && activeDropTarget === node.nodeId;
+                const open = isFolder
+                  ? () => handleOpenFolder(node)
+                  : viewerIndexOfNode >= 0
+                    ? () => setViewerIndex(viewerIndexOfNode)
+                    : mayDownload
+                      ? () => handleDownload(node)
+                      : null;
+                const openLabel = isFolder
+                  ? `Открыть папку «${name}»`
+                  : viewerIndexOfNode >= 0
+                    ? `Открыть «${name}»`
+                    : `Скачать «${name}»`;
+                const hasMenu = (!isFolder && mayDownload) || canUpload || canDelete;
+                const date = formatFileDate(node.uploadedAt);
+                const size = isFolder ? '—' : formatFileSize(node.size);
 
-     <Dialog open={!!moveNode} onOpenChange={(open) => !open && setMoveNode(null)}>
-       <DialogContent className="w-[calc(100%-2rem)] gap-3 rounded-lg max-sm:top-[12%] max-sm:translate-y-0">
-         <DialogHeader className="pr-6 text-left">
-           <DialogTitle className="leading-snug">Переместить в…</DialogTitle>
-           <DialogDescription className="truncate">
-             {moveNode ? getNodeDisplayName(moveNode) : ''}
-           </DialogDescription>
-         </DialogHeader>
-         <div className="-mx-2 flex max-h-[50dvh] flex-col gap-1 overflow-y-auto">
-           {parentFolder !== undefined && (
-             <Button
-               type="button"
-               variant="ghost"
-               className="h-12 justify-start gap-3 px-3 font-normal"
-               onClick={() => handleMoveTo(parentFolder?.id ?? null)}
-             >
-               <CornerLeftUp className="h-5 w-5 text-muted-foreground" />
-               <span className="truncate">{parentFolder ? parentFolder.name : currentSpaceName}</span>
-               <span className="ml-auto shrink-0 text-xs text-muted-foreground">уровнем выше</span>
-             </Button>
-           )}
-           {moveTargets.map((folder) => (
-             <Button
-               key={folder.nodeId}
-               type="button"
-               variant="ghost"
-               className="h-12 justify-start gap-3 px-3 font-normal"
-               onClick={() => handleMoveTo(folder.nodeId)}
-             >
-               <Folder className="h-5 w-5 text-primary" />
-               <span className="truncate">{getNodeDisplayName(folder)}</span>
-             </Button>
-           ))}
-           {parentFolder === undefined && moveTargets.length === 0 && (
-             <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-               Здесь нет папок. Создайте папку, чтобы переместить элемент.
-             </p>
-           )}
-         </div>
-       </DialogContent>
-     </Dialog>
-   </div>
+                return (
+                  <div
+                    key={node.nodeId}
+                    role="row"
+                    draggable={canUpload}
+                    onDragStart={() => setDraggedNodeId(node.nodeId)}
+                    onTouchStart={(event) => touchDrag.onTouchStart(event, { id: node.nodeId, label: name })}
+                    onDragEnd={() => {
+                      setDraggedNodeId(null);
+                      setDropTargetId(null);
+                    }}
+                    {...(isFolder ? dropTargetProps(node.nodeId) : {})}
+                    className={cn(
+                      ROW_GRID,
+                      'group relative h-14 items-center border-b border-hairline pr-3 text-[13.5px] transition-colors duration-fast md:pr-6',
+                      open && 'hover:bg-hover',
+                      (isPendingDelete || activeDragId === node.nodeId) && 'opacity-50',
+                      // Touch: a long press lifts the row instead of selecting text or opening the callout
+                      canUpload && 'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+                      isPendingDelete && 'pointer-events-none',
+                      isDropTarget && 'bg-primary-soft'
+                    )}
+                  >
+                    {/* The whole row opens the item; cells sit on top without catching clicks */}
+                    {open ? (
+                      <button type="button" onClick={open} aria-label={openLabel} className="absolute inset-0 rounded-row focus-visible:outline-offset-[-2px]" />
+                    ) : null}
+                    <span role="cell" className="pointer-events-none relative">
+                      <FileTag kind={kind} ext={getExtLabel(node)} />
+                    </span>
+                    <span role="cell" className="pointer-events-none relative grid min-w-0">
+                      <b className="truncate font-semibold">{name}</b>
+                      <span className="truncate text-meta text-muted-foreground md:hidden">
+                        {isFolder ? 'Папка' : [size, [date, node.author ? getAuthorName(node.author) : null].filter(Boolean).join(', ')].join(' · ')}
+                      </span>
+                    </span>
+                    <span role="cell" className="pointer-events-none relative flex min-w-0 items-center gap-2 text-meta text-muted-foreground max-md:hidden">
+                      {node.author ? (
+                        <>
+                          <PersonAvatar
+                            name={getAuthorName(node.author)}
+                            avatarUrl={node.author.avatarUrl}
+                            className="h-[22px] w-[22px] text-[9px]"
+                          />
+                          <span className="truncate">{getAuthorName(node.author)}</span>
+                        </>
+                      ) : (
+                        <span className="text-faint-foreground">—</span>
+                      )}
+                    </span>
+                    <span role="cell" className="pointer-events-none relative font-mono text-[11.5px] font-medium leading-none text-muted-foreground max-md:hidden">
+                      {date}
+                    </span>
+                    <span role="cell" className="pointer-events-none relative font-mono text-[11.5px] font-medium leading-none text-muted-foreground max-md:hidden">
+                      {size}
+                    </span>
+                    <span role="cell" className="relative flex justify-end">
+                      {isPendingDelete ? (
+                        <span className="grid h-9 w-9 place-items-center text-muted-foreground">
+                          <Loader2 className="h-4 w-4 animate-spin" aria-label="Удаление" />
+                        </span>
+                      ) : hasMenu ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" aria-label={`Действия: ${name}`} title="Действия с файлом">
+                              <EllipsisVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {!isFolder && mayDownload ? (
+                              <DropdownMenuItem
+                                className="gap-[11px]"
+                                disabled={downloadUrlMutation.isPending}
+                                onSelect={() => handleDownload(node)}
+                              >
+                                <Download className="h-4 w-4" />
+                                Скачать
+                              </DropdownMenuItem>
+                            ) : null}
+                            {canUpload ? (
+                              <DropdownMenuItem className="gap-[11px]" onSelect={() => setMoveNode(node)}>
+                                <FolderInput className="h-4 w-4" />
+                                Переместить в…
+                              </DropdownMenuItem>
+                            ) : null}
+                            {canDelete ? (
+                              <>
+                                {(!isFolder && mayDownload) || canUpload ? <DropdownMenuSeparator /> : null}
+                                <DropdownMenuItem
+                                  className="gap-[11px] text-destructive focus:bg-destructive-soft focus:text-destructive [&_svg]:text-destructive"
+                                  onSelect={() => handleDelete(node)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                  Удалить
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : !mayDownload && !isFolder ? (
+                        <span
+                          role="img"
+                          aria-label="Скачивание недоступно для вашей роли"
+                          title="Скачивание недоступно для вашей роли"
+                          className="grid h-9 w-9 place-items-center text-faint-foreground"
+                        >
+                          <Lock className="h-[17px] w-[17px]" />
+                        </span>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+              })}
+
+              <div ref={sentinelRef} aria-hidden />
+              {isFetchingNextPage ? (
+                <div className="flex h-12 items-center justify-center text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-label="Загрузка" />
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {!hasNextPage ? dropZone : null}
+        </div>
+      </div>
+
+      {/* Touch drag: the lifted row follows the finger */}
+      {touchDrag.dragging ? (
+        <div
+          ref={touchDrag.ghostRef}
+          aria-hidden
+          className="surface-frost-strong pointer-events-none invisible fixed left-0 top-0 z-50 flex h-10 max-w-[70vw] items-center gap-2 rounded-capsule px-4 text-ui"
+        >
+          <FolderInput className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="truncate">{touchDrag.dragging.label}</span>
+        </div>
+      ) : null}
+
+      {/* Phones: upload is a round button above the tray */}
+      {canUpload ? (
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading}
+          aria-label={isUploading ? 'Загрузка…' : 'Загрузить файл'}
+          className="absolute bottom-[calc(var(--tray-h,80px)+16px)] right-4 z-[4] grid h-14 w-14 place-items-center rounded-capsule bg-primary text-primary-foreground shadow-float transition-[background-color,transform] duration-fast hover:bg-primary-hover active:scale-[0.96] disabled:opacity-70 md:hidden"
+        >
+          {isUploading ? <Loader2 className="h-[22px] w-[22px] animate-spin" /> : <Upload className="h-[22px] w-[22px]" />}
+        </button>
+      ) : null}
+
+      <MediaViewer
+        spaceId={spaceId}
+        items={viewerItems}
+        index={viewerIndex}
+        onIndexChange={setViewerIndex}
+        onDownload={handleDownload}
+      />
+
+      <Dialog open={!!moveNode} onOpenChange={(open) => !open && setMoveNode(null)}>
+        <DialogContent className="w-[calc(100%-2rem)] max-w-[420px] max-sm:top-[12%] max-sm:translate-y-0">
+          <DialogHeader className="pr-6 text-left">
+            <DialogTitle className="text-[20px] font-extrabold leading-[26px] tracking-[-0.02em]">Переместить в…</DialogTitle>
+            <DialogDescription className="truncate">{moveNode ? getNodeName(moveNode) : ''}</DialogDescription>
+          </DialogHeader>
+          <div className="-mx-2 flex max-h-[50dvh] flex-col gap-px overflow-y-auto">
+            {parentFolder !== undefined && (
+              <Button variant="ghost" className="h-11 justify-start gap-3 px-3 font-medium text-foreground" onClick={() => handleMoveTo(parentFolder?.id ?? null)}>
+                <CornerLeftUp className="h-4 w-4 text-muted-foreground" />
+                <span className="truncate">{parentFolder ? parentFolder.name : 'Все файлы'}</span>
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">уровнем выше</span>
+              </Button>
+            )}
+            {moveTargets.map((folder) => (
+              <Button
+                key={folder.nodeId}
+                variant="ghost"
+                className="h-11 justify-start gap-3 px-3 font-medium text-foreground"
+                onClick={() => handleMoveTo(folder.nodeId)}
+              >
+                <Folder className="h-4 w-4 text-primary-text" />
+                <span className="truncate">{getNodeName(folder)}</span>
+              </Button>
+            ))}
+            {parentFolder === undefined && moveTargets.length === 0 && (
+              <p className="px-3 py-6 text-center text-[13.5px] text-muted-foreground">
+                Здесь нет папок. Создайте папку, чтобы переместить элемент.
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 };

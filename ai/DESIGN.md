@@ -1,171 +1,99 @@
----
-name: ShellPanel
-colors:
-  primary: "#2E4CAA"
-  secondary: "#3A344E"
-  info: "#2E4CAA"
-  success: "#07CA6B"
-  warning: "#E89558"
-  danger: "#EA2143"
-  surface: "#FFFFFF"
-  text: "#141414"
-  neutral: "#FFFFFF"
-shell:
-  surface: "#F8FAFF"
-  border: "#D7DEFF"
-panel:
-  surface: "hsla(0, 0%, 100%, 0.96)"
-  surface-muted: "hsla(0, 0%, 98.5%, 0.5)"
-  surface-strong: "hsla(0, 0%, 98.5%, 0.65)"
-  border: "hsla(223.9, 60%, 88%, 0.2)"
-  border-strong: "hsla(223.9, 70%, 82%, 0.3)"
-  shadow: "none"
-  backdrop-soft: "blur(14px) saturate(1.18) brightness(1.05) contrast(1.02)"
-  backdrop-strong: "blur(22px) saturate(1.22) brightness(1.03) contrast(1.04)"
-  backdrop-overlay: "blur(14px) saturate(1.15) brightness(0.98)"
-  overlay: "hsla(223.9, 40%, 12%, 0.45)"
-   disabled-opacity: "0.5"
-skeleton:
-  base: "var(--muted)"
-  shimmer: "hsla(var(--muted-foreground) / 0.1)"
-  animation-duration: 1.5s
-themes:
-  light:
-    background: "#FFFFFF"
-    foreground: "#141414"
-    card: "#FFFFFF"
-    card-foreground: "#141414"
-    popover: "#FFFFFF"
-    popover-foreground: "#141414"
-    primary: "#2E4CAA"
-    primary-foreground: "#FFFFFF"
-    self-block: "#26418F"
-    self-block-foreground: "#FFFFFF"
-    secondary: "#3A344E"
-    secondary-foreground: "#FFFFFF"
-    muted: "#EEF1FF"
-    muted-foreground: "#3A344E"
-    accent: "#E6EBFF"
-    accent-foreground: "#141414"
-    border: "#D7DEFF"
-    input: "#D7DEFF"
-    ring: "#2E4CAA"
-    success: "#07CA6B"
-    success-foreground: "#FFFFFF"
-    warning: "#E89558"
-    warning-foreground: "#141414"
-    danger: "#EA2143"
-    danger-foreground: "#FFFFFF"
-    info: "#2E4CAA"
-    info-foreground: "#FFFFFF"
-    right-sidebar-width: "40rem"
-  dark:
-    background: "#0E1016"
-    foreground: "#F5F7FF"
-    card: "#121521"
-    card-foreground: "#F5F7FF"
-    popover: "#121521"
-    popover-foreground: "#F5F7FF"
-    primary: "#2E4CAA"
-    primary-foreground: "#FFFFFF"
-    self-block: "#253C86"
-    self-block-foreground: "#FFFFFF"
-    secondary: "#3A344E"
-    secondary-foreground: "#FFFFFF"
-    muted: "#1B2132"
-    muted-foreground: "#B6BED3"
-    accent: "#20263A"
-    accent-foreground: "#F5F7FF"
-    border: "#2B3247"
-    input: "#2B3247"
-    ring: "#3A5CBA"
-    success: "#07CA6B"
-    success-foreground: "#071D14"
-    warning: "#E89558"
-    warning-foreground: "#2B1A10"
-    danger: "#EA2143"
-    danger-foreground: "#FFFFFF"
-    info: "#3A5CBA"
-    info-foreground: "#FFFFFF"
-gradients:
-  light:
-    app: "radial-gradient(900px circle at 15% -10%, hsl(222 55% 42% / 0.55), transparent 60%), radial-gradient(900px circle at 90% 0%, hsl(253.8 20% 25.5% / 0.35), transparent 55%), linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(229.4 100% 91%) 55%, hsl(228 100% 88%) 100%)"
-  dark:
-    app: "radial-gradient(900px circle at 15% -10%, hsl(222 55% 42% / 0.55), transparent 60%), radial-gradient(900px circle at 90% 0%, hsl(253.8 20% 25.5% / 0.45), transparent 55%), linear-gradient(135deg, hsl(225 22.2% 6%) 0%, hsl(228 29.4% 9%) 55%, hsl(224.3 29.9% 13%) 100%)"
-particles:
-  light:
-    app: "radial-gradient(circle, hsla(222, 55%, 42%, 0.28) 1px, transparent 1.6px)"
-  dark:
-    app: "radial-gradient(circle, hsla(222, 55%, 42%, 0.32) 1px, transparent 1.6px)"
-typography:
-  h1:
-    fontFamily: "Plus Jakarta Sans"
-    fontSize: 3rem
-  body-md:
-    fontFamily: "Plus Jakarta Sans"
-    fontSize: 1rem
-  label-caps:
-    fontFamily: "JetBrains Mono"
-    fontSize: 0.75rem
-  sourceScale: "mobile-first compact scale"
-  weights: "100, 200, 300, 400, 500, 600, 700, 800, 900"
-rounded:
-  sm: 4px
-  md: 8px
-  full: 9999px
-spacing:
-  xs: 4px
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  "2xl": 40px
-  sourceScale: "comfortable density mode"
----
+# Bazar Frost — design system
 
-## Overview
+Source of truth for every colour, radius, shadow, blur and type size in the app. Mirrors the
+**Bazar Frost** design system (claude.ai artifact) and the screens canvas «Bazar — все экраны».
+Values live in `src/styles/tokens.css` (HSL triplets, light on `:root`, dark on `.dark`) and are
+mapped into `tailwind.config.js`.
 
-Balanced shell and panel system with opaque app chrome and selectively frosted content surfaces.
+Frost is a calm flat wall, solid sheets for content, and frosted glass only where something
+moves underneath. Петроль (deep teal) is for action, апельсин (orange) for the things that need you.
 
-## Style Foundations
+## Principles
 
-- **Visual style:** clean, high-contrast, bold, enterprise, layered shell-panel surfaces
-- **Typography scale:** mobile-first compact scale
-- **Typography fonts:** primary=Plus Jakarta Sans, display=Plus Jakarta Sans, mono=JetBrains Mono
-- **Typography weights:** 100, 200, 300, 400, 500, 600, 700, 800, 900
-- **Color palette:** primary, neutral, success, warning, danger, info, shell/panel surfaces
-- **Spacing scale:** comfortable density mode
+- **Shape follows behaviour.**
+  - *On the wall*: lists you scan (the space list) have no container. Only the selected row becomes a bright tile (`active` + `frost-line` + `shadow-tile`).
+  - *Solid*: content and fixed strips. The desktop sheet (`surface-sheet`, `rounded-sheet`) and the module rail (`surface-shelf`, square, flush to the window edge).
+  - *Floating*: controls over content are capsules (`rounded-capsule`) with `shadow-float`: the composer, phone header pieces, search, create.
+- **Frost only where things move.** Blur goes on surfaces content scrolls under (sheet header, composer, phone header and tray) and on overlays (menus, space menu, sheets, dialogs). Never on the wall, lists, the rail, bubbles or cards.
+- **Modules, not tabs.** A space has the modules Чат and Файлы. Desktop lists them in the module rail on the right; phones in the tray at the bottom. Members, roles, requests and settings live in the space menu.
+- **Flat colour, no glow.** One flat wall colour. No gradients, textures or coloured shadows (the landing page's `--landing-*` tokens are the only exception).
+- **Апельсин means "look here".** `signal` is only for unread counts, pending requests and the «Новые» line. It never decorates.
+- **Spices for identity.** Spaces and people get one of six colours (`spice-indigo`, `-saffron`, `-paprika`, `-cardamom`, `-sumac`, `-clay`) by hashing their id (`spiceFor` in `src/lib/spice.ts`). Identity only, never UI colour.
 
-## Colors
+## Colour
 
-- **Primary (#2E4CAA):** Token from style foundations.
-- **Self block:** Slightly darker primary-derived token used for owned messages and files.
-- **Secondary (#3A344E):** Token from style foundations.
-- **Success (#07CA6B):** Token from style foundations.
-- **Warning (#E89558):** Token from style foundations.
-- **Danger (#EA2143):** Token from style foundations.
-- **Surface (#FFFFFF):** Token from style foundations.
-- **Text (#141414):** Token from style foundations.
-- **Neutral (#FFFFFF):** Derived from the surface token for official format compatibility.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `background` | #E4EBEA | #0B1212 | The wall |
+| `surface` | #F7FAF9 | #121A1A | The content sheet |
+| `shelf` | #EEF3F2 | #0F1717 | Module rail, fixed strips |
+| `bubble` | #FFFFFF | #1D2626 | Others' messages |
+| `well` | #13201F 4% | #E6EFEE 6% | Search capsule, tracks, day separator |
+| `frost` / `frost-strong` | surface 88% / 92% | surface 88% / 92% | Frosted controls / overlays |
+| `frost-line` | #FFFFFF 70% | #E6EFEE 8% | 1px edge of anything frosted |
+| `hairline` | #13201F 11% | #E6EFEE 10% | Dividers, sheet and rail edges |
+| `input` | #728280 | #5E6E6C | Field strokes |
+| `active` / `hover` | #FFFFFF / 55% | #E6EFEE 9% / 5% | Selected row / hover |
+| `foreground` | #13201F | #E6EFEE | Body text |
+| `muted-foreground` | #4B5C5A | #A3B3B1 | Previews, labels (allowed on frost) |
+| `faint-foreground` | #5B6A68 | #829290 | Times, counts, placeholders (not on frost) |
+| `primary` / `-foreground` | #0F766E / #FFFFFF | #2BB3A3 / #04201D | Buttons, send, open module |
+| `primary-hover` | primary 88% + foreground | same | Solid button hover |
+| `primary-text` | #0D6A63 | #5ED3C4 | Teal as text, links, focus ring |
+| `primary-soft` | #0F766E 10% | #2BB3A3 14% | Quotes, own reactions, reply strip |
+| `self-block` / `-foreground` / `-muted` | #0F766E / #FFFFFF / #FFFFFF 90% | #13756D / #FFFFFF / #FFFFFF 90% | Own bubbles |
+| `signal` / `-foreground` / `-text` / `-soft` | #F08A3C / #1F0D00 / #A84A06 / 15% | #F29A52 / #1F0D00 / #F6AE70 / 15% | Unread, requests, «Новые» |
+| `success`, `destructive`, `destructive-soft` | #12703F, #B9283C | #4CC983, #F07A6B | Status |
+| `spice-*`, `spice-ink`, `spice-saffron-text` | | | Identity |
+| `overlay`, `scrim-media` | | | Scrims |
 
-## Theme Tokens
+Text pairs pass 4.5:1 in both themes. Don't lower opacity to make text secondary: use `muted-foreground` / `faint-foreground`.
 
-Light and dark theme values are defined under `themes.light` and `themes.dark` in the front matter. Use these tokens for `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `border`, `input`, `ring`, and semantic states (`success`, `warning`, `danger`, `info`) across the UI.
+## Typography
 
-## Shell Tokens
+Onest (`@fontsource-variable/onest`) for the interface, JetBrains Mono (`@fontsource/jetbrains-mono`) for times, sizes and counts. Both are self-hosted.
 
-Shell tokens live under `shell` in the front matter. Use them for persistent chrome such as sidebars and headers. Shell surfaces should stay opaque and should not use blur.
+Tailwind sizes: `text-large-title` 30/800 · `text-title` 22/800 · `text-heading` 16/750 · `text-row-title` 15/650 · `text-body` 14.5/400 (messages) · `text-ui` 13.5/550 (buttons, menus) · `text-meta` 12.5/500 · `text-eyebrow` 10.5/650 uppercase («Новые» only) · `text-mono` 11/500 · `text-label` 10.5/600 (rail and tray labels).
 
-## Panel Tokens
+## Surfaces (`src/styles/global.css`)
 
-Panel tokens live under `panel` in the front matter. Use `surface` for opaque content cards, `surface-muted` for frosted controls like inputs and context menus, and `surface-strong` for dialogs and drawers. Panels do not use shadows; keep elevation flat and rely on surface contrast, border, and blur only.
+| Class | Tokens | Where |
+|---|---|---|
+| `surface-wall` | `background` | Behind everything; the space list sits on it |
+| `surface-sheet` | `surface`, `hairline`, `shadow-sheet` (+ `rounded-sheet`) | Desktop content |
+| `surface-shelf` | `shelf` | Module rail, drawers |
+| `surface-frost` | `frost`, `frost-line`, `frost-blur` (+ `shadow-float` when floating) | Sheet header, composer, jump button |
+| `surface-frost-strong` | `frost-strong`, `frost-line`, `frost-blur`, `shadow-overlay` | Menus, popovers, tooltips, dialogs, sheets |
+| `surface-overlay` | `overlay` | Modal backdrop |
 
-## Blur
+Compatibility names for screens not yet redesigned: `surface-shell` → shelf, `surface-panel` → solid surface, `surface-panel-muted` → frost, `surface-panel-strong` → strong frost. Legacy colour names (`card`, `muted`, `accent`, `border`, `--panel-*`) are aliases of Frost tokens in `tokens.css`.
 
-Blur is centralized through `panel.backdrop-soft`, `panel.backdrop-strong`, and `panel.backdrop-overlay`. These profiles control more than radius: they also define saturation, brightness, and contrast. Use the shared panel utility classes instead of adding ad-hoc backdrop-filter values in components.
+## Shape
 
-## Gradients
+`rounded-sheet` 24 · `rounded-float` 18 (menus, dialogs, attachments; also `rounded-lg`) · `rounded-tile` 14 (selected rows, rail items) · `rounded-row` 10 (buttons, inputs, menu items) · `rounded-bubble` 18 with a `rounded-*-tail` 6 corner · `rounded-capsule` for everything that floats · `rounded-space` 28% for space avatars at every size. Edges that touch the window are square.
 
-App background gradients are defined under `gradients.light.app` and `gradients.dark.app` in the front matter. Use these tokens for the global background only; do not create ad-hoc gradients without adding tokens here first.
+## Elevation and blur
 
-The public landing page (`GuestPage`) has its own decorative tokens in `src/styles/tokens.css`: `--landing-accent-gradient` (gradient text), `--landing-glow` / `--landing-glow-secondary` (ambient orbs) and `--landing-spotlight-color` (cursor highlight on cards) and the `--landing-gold*` palette (the "legendary" hero button, `.landing-legendary`), plus `--landing-bear*` for the bear cub mascot on the sponsors section. They are exposed through the `landing-*` classes in `src/styles/global.css` and are not meant for the authenticated app.
+Shadows are neutral tokens only: `shadow-sheet`, `shadow-float`, `shadow-overlay`, `shadow-button`, `shadow-tile`. Blur is only `--frost-blur` (lighter on coarse pointers) through the frost classes. No ad-hoc `shadow-*` or `backdrop-blur-*`.
+
+## Layout
+
+**Desktop**: three columns on the wall: space list (`w-space-list`: `clamp(296px, 16vw, 360px)`) · sheet (12px from top and bottom, frosted `h-sheet-header` header with the space name that opens the space menu; the chat is a centred column of `--thread-width` 936px (880px of content), and bubbles, the jump button and the floating composer share its edges) · module rail (`w-module-rail`, 84px, flush right, 12px gap). Space settings: nav (232px) + section in a centred block up to 1680px; on wide sheets lists flow into columns (members and requests ≥ 480px, permission groups ≥ 360px).
+
+**Phone** (below `md`, `src/components/phone/*`): home is the space list on the wall with a floating top bar (you, search, create). A space is a full-bleed surface with a floating header (back + space pill → the space sheet) and the frosted tray at the bottom (composer in the chat + module tabs); its height is `--tray-h`. Участники, Заявки, Настройки and Роли are full-screen pages (`PhoneScreen`). Create space is a bottom sheet. In the viewer, swipe steps through media.
+
+## Motion
+
+`duration-fast` 120ms (hover, press) · `duration-base` 180ms (selection, rail capsule) · `duration-slow` 240ms (sheets, menus). Exits are faster than entrances; reduced motion makes everything instant.
+
+## Copy and states
+
+All interface copy is Russian, «вы», sentence case, no exclamation marks, no emoji in UI copy. Buttons are verb + object. Focus: 2px `primary-text` outline (fields: stroke + 3px `primary-soft` halo). Disabled: 50%. Icons: `lucide-react`, stroke 1.8 (set globally), 16px in lists and toolbars, 21px in the rail.
+
+## Permissions
+
+Hide what isn't yours to manage (menus just get shorter). Explain what's missing from a screen's main job in place (the composer becomes «Вы можете только читать этот чат»). A module you can't see isn't in the rail at all. A missing right is never orange and never an error.
+
+## Gaps waiting for the API
+
+Not rendered until the backend provides them: unread counts, muted state and «2 файла» news in space rows; file attachments and photo/video grids in messages; the edited flag (only edits seen live over the WebSocket show «изм.»); the «Новые» divider; the composer's attach button. In Files: the «Все · Документы · Изображения · Мои» filters (the nodes API has no type or author filter), the viewer's «В чат» / «Ссылка» actions, and viewing pictures without the download right (the viewer uses the download URL, so media is locked for those roles). In settings: adding and removing modules («Модули» is a read-only list), permission hints under each right (names only), the creator as a role card, deleting roles, choosing modules when creating a space (the create dialog has no modules block), changing the username (only the display name is editable), and resetting the invite link («Сделать новую ссылку» is hidden: the API can only read the link). «Добавить» in the module rail shows a «Скоро» toast.

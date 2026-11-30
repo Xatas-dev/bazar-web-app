@@ -20,7 +20,7 @@ export const MessageReactions = ({ message, reactionLabelById, onReact }: Messag
   }
 
   return (
-    <div className="mt-2 flex flex-wrap gap-1 px-1">
+    <div className="flex flex-wrap gap-1">
       {reactions.map((reaction) => {
         const label = getReactionLabel(reaction.reactionId, reactionLabelById);
 
@@ -35,17 +35,16 @@ export const MessageReactions = ({ message, reactionLabelById, onReact }: Messag
             }}
             onClick={() => onReact(message.id, reaction.reactionId)}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs transition-colors",
+              "inline-flex h-6 items-center gap-[5px] rounded-capsule border px-2 font-mono text-[11.5px] font-medium leading-none transition-colors duration-fast",
               reaction.reactedByMe
-                ? "border-primary/40 bg-primary/10 text-primary"
-                : "border-border bg-background text-muted-foreground hover:bg-accent/60"
+                ? "border-primary-text/30 bg-primary-soft text-primary-text"
+                : "border-hairline bg-surface text-muted-foreground hover:bg-active"
             )}
+            aria-pressed={reaction.reactedByMe}
             title="Нажмите, чтобы поставить или убрать реакцию"
           >
-            <span className="text-sm leading-none">{label}</span>
-            <span className="text-[11px] font-medium">
-              {reaction.count}
-            </span>
+            <span className="font-sans text-[13px] leading-none">{label}</span>
+            <span className="tabular-nums">{reaction.count}</span>
           </motion.button>
         );
       })}

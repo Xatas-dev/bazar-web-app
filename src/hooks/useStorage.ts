@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { storageAxiosInstance } from '@/lib/axios';
 import {
   V1CreateNodeRequest,
@@ -76,10 +76,46 @@ export const getFileStatus = async ({ spaceId, nodeId }: { spaceId: number; node
   return data;
 };
 
-export const useNodes = ({ spaceId, page = 0, pageSize = 20, parentId = null }: GetNodesParams) => {
+export type NodesPages = InfiniteData<V1GetNodesPaginationResponse, number>;
+
+export const nodesKey = (spaceId: number, parentId: string | null) => ['nodes', spaceId, parentId] as const;
+
+/** One folder, loaded page by page as the list scrolls */
+export const useNodes = ({ spaceId, pageSize = 30, parentId = null }: Omit<GetNodesParams, 'page'>) => {
+  return useInfiniteQuery({
+    queryKey: nodesKey(spaceId, parentId),
+    queryFn: ({ pageParam }) => getNodes({ spaceId, page: pageParam, pageSize, parentId }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages - 1 ? lastPage.page + 1 : undefined),
+  });
+};
+
+/** Removes nodes from every loaded page of a folder (and lowers its total) */
+export const removeNodesFromPages = (data: NodesPages | undefined, nodeIds: string[]): NodesPages | undefined => {
+  if (!data) return data;
+  const ids = new Set(nodeIds);
+  let removed = 0;
+  const pages = data.pages.map((page) => {
+    const content = page.content.filter((node) => !ids.has(node.nodeId));
+    removed += page.content.length - content.length;
+    return { ...page, content };
+  });
+  return { ...data, pages: pages.map((page) => ({ ...page, totalElements: Math.max(0, page.totalElements - removed) })) };
+};
+
+/**
+ * Short-lived URL of a file's content, used as the viewer's image/video source. Same endpoint as
+ * downloading, so only people allowed to download (or the file's author) can open the viewer.
+ */
+export const useNodeUrl = (spaceId: number, nodeId: string | null) => {
   return useQuery({
-    queryKey: ['nodes', spaceId, parentId, page, pageSize],
-    queryFn: () => getNodes({ spaceId, page, pageSize, parentId }),
+    queryKey: ['node-url', spaceId, nodeId],
+    queryFn: () => getDownloadUrl({ spaceId, nodeId: nodeId as string }),
+    enabled: !!nodeId,
+    // Pre-signed links expire; refetch rather than reuse an old one
+    staleTime: 4 * 60_000,
+    gcTime: 5 * 60_000,
+    retry: false,
   });
 };
 
@@ -97,19 +133,9 @@ export function useDeleteNode() {
     onMutate: async ({ spaceId, nodeId }) => {
       await queryClient.cancelQueries({ queryKey: ['nodes', spaceId] });
 
-      const previousData = queryClient.getQueriesData<V1GetNodesPaginationResponse>({ queryKey: ['nodes', spaceId] });
+      const previousData = queryClient.getQueriesData<NodesPages>({ queryKey: ['nodes', spaceId] });
 
-      queryClient.setQueriesData<V1GetNodesPaginationResponse>(
-        { queryKey: ['nodes', spaceId] },
-        (old: V1GetNodesPaginationResponse | undefined) => {
-          if (!old) return old;
-          return {
-            ...old,
-            content: old.content.filter((file) => file.nodeId !== nodeId),
-            totalElements: Math.max(0, old.totalElements - 1),
-          };
-        }
-      );
+      queryClient.setQueriesData<NodesPages>({ queryKey: ['nodes', spaceId] }, (old) => removeNodesFromPages(old, [nodeId]));
 
       return { previousData };
     },

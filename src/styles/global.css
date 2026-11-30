@@ -10,7 +10,7 @@
   * {
     @apply border-border;
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--panel-border-strong)) transparent;
+    scrollbar-color: hsl(var(--hairline)) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -23,39 +23,32 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: hsl(var(--panel-surface-strong));
+    background: hsl(var(--hairline));
     border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: 9999px;
-    box-shadow: inset 0 0 0 1px hsl(var(--panel-border));
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--panel-border-strong));
+    background: hsl(var(--input));
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
+  /* The wall: one flat colour, no gradient, no texture */
   body {
-    @apply bg-background text-foreground;
-    position: relative;
-
-    background-image: var(--app-gradient);
-    background-attachment: fixed;
-    background-size: cover;
-    background-position: center;
+    @apply bg-background font-sans text-body text-foreground antialiased;
   }
 
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: -1;
-    background:
-      radial-gradient(circle at 20% 18%, hsl(222 55% 42% / 0.32), transparent 24%);
-    filter: blur(70px);
-    opacity: 0.9;
+  /* Icons: lucide at stroke 1.8 everywhere (CSS beats the svg's stroke-width attribute) */
+  svg.lucide {
+    stroke-width: 1.8;
+  }
+
+  /* Focus: 2px primary-text outline */
+  :where(button, a, [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--primary-text));
+    outline-offset: 2px;
   }
 
   /* The app is a fixed-height shell: no page rubber-banding or pull-to-refresh */
@@ -79,23 +72,15 @@
     }
   }
 
-  /* Touch devices: fixed backgrounds are ignored on iOS and a 70px full-screen blur is costly on phones */
+  /* Touch devices: no scrollbar track next to the bubbles (the system shows its overlay indicator) */
   @media (pointer: coarse) {
-    body {
-      background-attachment: scroll;
+    .message-fade-mask {
+      scrollbar-width: none;
     }
 
-    body::before {
-      filter: none;
+    .message-fade-mask::-webkit-scrollbar {
+      display: none;
     }
-  }
-
-  /* Smooth fade mask for message list top/bottom edges */
-  .message-fade-mask {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%);
-    -webkit-mask-size: 100% 100%;
-    mask-size: 100% 100%;
   }
 
   /* Wider fade mask for dense scrollable panels */
@@ -107,65 +92,97 @@
   }
 }
 
+/*
+ * Bazar Frost surfaces. Shape follows behaviour:
+ *  - wall: lists you scan sit straight on the background, no container
+ *  - solid: content (sheet) and fixed strips (shelf)
+ *  - floating: frost on things content scrolls under, frost-strong on overlays
+ */
 @layer components {
-  .surface-shell {
-    background: hsl(var(--shell-surface));
+  .surface-wall {
+    background: hsl(var(--background));
     color: hsl(var(--foreground));
   }
 
+  .surface-sheet {
+    background: hsl(var(--surface));
+    border: 1px solid hsl(var(--hairline));
+    box-shadow: var(--shadow-sheet);
+    color: hsl(var(--foreground));
+  }
+
+  .surface-shelf {
+    background: hsl(var(--shelf));
+    color: hsl(var(--foreground));
+  }
+
+  .surface-frost,
+  .surface-frost-strong {
+    border: 1px solid hsl(var(--frost-line));
+    -webkit-backdrop-filter: var(--frost-blur);
+    backdrop-filter: var(--frost-blur);
+    color: hsl(var(--foreground));
+  }
+
+  .surface-frost {
+    background: hsl(var(--frost));
+  }
+
+  .surface-frost-strong {
+    background: hsl(var(--frost-strong));
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .surface-overlay {
+    background: hsl(var(--overlay));
+  }
+
+  /*
+   * Compatibility: the ShellPanel class names used by screens not yet moved to Frost.
+   * shell → shelf, panel → solid surface, panel-muted → frost, panel-strong → strong frost.
+   */
+  .surface-shell {
+    @apply surface-shelf;
+  }
+
   .surface-panel {
-    background: hsl(var(--panel-surface));
-    border: 1px solid hsl(var(--panel-border));
+    background: hsl(var(--surface));
+    border: 1px solid hsl(var(--hairline));
     color: hsl(var(--foreground));
   }
 
   .surface-panel-muted {
-    position: relative;
-    overflow: hidden;
-    background: hsl(var(--panel-surface-muted));
-    border: 1px solid hsl(var(--panel-border));
-    -webkit-backdrop-filter: var(--panel-backdrop-strong);
-    backdrop-filter: var(--panel-backdrop-strong);
-    color: hsl(var(--foreground));
-  }
-
-  .surface-panel-muted::before {
-    content: '';
-    position: absolute;
-    inset: -60px;
-    background: hsl(var(--panel-surface-muted));
-    -webkit-backdrop-filter: var(--panel-backdrop-strong);
-    backdrop-filter: var(--panel-backdrop-strong);
-    z-index: -1;
-    pointer-events: none;
+    @apply surface-frost;
   }
 
   .surface-panel-strong {
-    position: relative;
-    overflow: hidden;
-    background: hsl(var(--panel-surface-strong));
-    border: 1px solid hsl(var(--panel-border-strong));
-    box-shadow: none;
-    -webkit-backdrop-filter: var(--panel-backdrop-strong);
-    backdrop-filter: var(--panel-backdrop-strong);
-    color: hsl(var(--foreground));
+    @apply surface-frost-strong;
+  }
+}
+
+/* Phone fades (components layer so `max-md:` and other variants work) */
+@layer components {
+  /* Phone home: the list fades out under the floating top bar and softly at the bottom edge */
+  .phone-wall-fade {
+    -webkit-mask-image: linear-gradient(to bottom, transparent env(safe-area-inset-top), black calc(env(safe-area-inset-top) + 68px), black calc(100% - 40px), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent env(safe-area-inset-top), black calc(env(safe-area-inset-top) + 68px), black calc(100% - 40px), transparent 100%);
   }
 
-  .surface-panel-strong::before {
-    content: '';
-    position: absolute;
-    inset: -100px;
-    background: hsl(var(--panel-surface-strong));
-    -webkit-backdrop-filter: var(--panel-backdrop-strong);
-    backdrop-filter: var(--panel-backdrop-strong);
-    z-index: -1;
-    pointer-events: none;
+  /* Phone pages with a floating top bar: content fades out as it scrolls under it */
+  .phone-top-fade {
+    -webkit-mask-image: linear-gradient(to bottom, transparent calc(env(safe-area-inset-top) + 8px), black calc(env(safe-area-inset-top) + 72px));
+    mask-image: linear-gradient(to bottom, transparent calc(env(safe-area-inset-top) + 8px), black calc(env(safe-area-inset-top) + 72px));
+  }
+}
+
+/* Person avatars and author names: a spice tint, brightened on dark grounds */
+@layer components {
+  .spice-person {
+    @apply dark:brightness-[1.55] dark:saturate-[0.9];
   }
 
-  .surface-overlay {
-    background: hsl(var(--panel-overlay));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .spice-author {
+    @apply dark:brightness-[1.7] dark:saturate-[0.85];
   }
 }
 

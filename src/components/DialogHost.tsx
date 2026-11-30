@@ -45,9 +45,9 @@ export function DialogHost() {
   return (
     <Dialog open={!!request} onOpenChange={handleOpenChange}>
       {/* Phones: anchored near the top so the keyboard never covers the field */}
-      <DialogContent className="w-[calc(100%-2rem)] rounded-lg max-sm:top-[12%] max-sm:translate-y-0">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-[420px] max-sm:top-[12%] max-sm:translate-y-0">
         {options ? (
-          <form onSubmit={handleSubmit} className="grid gap-4">
+          <form onSubmit={handleSubmit} className="grid gap-3.5">
             {showLogo ? (
               // Same light/dark logo pair as the desktop welcome card
               <div className="flex justify-center pt-2">
@@ -56,7 +56,7 @@ export function DialogHost() {
               </div>
             ) : null}
             <DialogHeader className={showLogo ? "text-center" : "pr-6 text-left"}>
-              <DialogTitle className="leading-snug">{options.title}</DialogTitle>
+              <DialogTitle className="text-[20px] font-extrabold leading-[26px] tracking-[-0.02em]">{options.title}</DialogTitle>
               {options.description ? (
                 <DialogDescription>{options.description}</DialogDescription>
               ) : (
@@ -75,18 +75,17 @@ export function DialogHost() {
               />
             ) : null}
 
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={() => handleOpenChange(false)}>
+            <DialogFooter className="gap-2 sm:space-x-0">
+              <Button type="button" variant="secondary" onClick={() => handleOpenChange(false)}>
                 {options.cancelLabel ?? "Отмена"}
               </Button>
               <Button
                 type="submit"
                 variant={destructive ? "destructive" : "default"}
-                className="h-11 sm:h-10"
                 autoFocus={request?.kind === "confirm"}
                 disabled={request?.kind === "prompt" && !value.trim()}
               >
-                {options.confirmLabel ?? (destructive ? "Удалить" : "ОК")}
+                {options.confirmLabel ?? (destructive ? "Удалить" : "Готово")}
               </Button>
             </DialogFooter>
           </form>

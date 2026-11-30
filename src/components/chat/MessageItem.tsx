@@ -1,14 +1,14 @@
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Card, CardContent } from "@/components/ui/card";
+import { PersonAvatar } from "@/components/PersonAvatar";
 import { cn } from "@/lib/utils";
+import { authorTextClass, spiceFor } from "@/lib/spice";
+import { formatMessageTime } from "@/lib/chat-dates";
 import { MessageResponse, ChatReactionResponse } from "@/types/chat";
 import { motion } from "framer-motion";
 import { MessageContextMenu } from "./MessageContextMenu";
 import { MessageReactions } from "./MessageReactions";
+import { MessageText } from "./MessageText";
 import { Reply } from "lucide-react";
-import { AvatarImage } from "@/components/ui/avatar";
-import { getInitialsFromDisplayName } from "@/lib/user-display";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { COARSE_POINTER, useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Swipe distance (px, leftwards) that triggers "reply" on touch devices */
@@ -31,7 +31,8 @@ interface MessageItemProps {
   onReact?: (messageId: number, reactionId: string) => void;
 }
 
-export const MessageItem = ({
+/** Memoized: the list re-renders on scroll state and new messages, unchanged bubbles must not */
+export const MessageItem = memo(function MessageItem({
   spaceId,
   chatId,
   message,
@@ -45,15 +46,11 @@ export const MessageItem = ({
   onReply,
   onEdit,
   onReact,
-}: MessageItemProps) => {
+}: MessageItemProps) {
   const isTouch = useMediaQuery(COARSE_POINTER);
   const [swipeReady, setSwipeReady] = useState(false);
 
-  const formattedTime = new Date(message.createdAt).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  });
+  const formattedTime = formatMessageTime(new Date(message.createdAt));
 
   const handleDelete = (messageId: number) => {
     if (onDelete) {
@@ -80,17 +77,31 @@ export const MessageItem = ({
   };
 
   const authorDisplayName = message.author?.displayName || "Неизвестный пользователь";
-  const authorInitials = getInitialsFromDisplayName(authorDisplayName);
-
   const replyAuthorDisplayName = message.reply?.author?.displayName || "Неизвестный пользователь";
+  const spice = spiceFor(message.author?.userId ?? authorDisplayName);
+  // First message of an author's block: a gap above it and the name; last one: avatar and the tail corner
+  const isGrouped = !showAuthorName;
+  const hasTail = showAvatar;
+
+  const time = (
+    <span
+      className={cn(
+        "float-right ml-3 mt-[7px] select-none font-mono text-[10.5px] font-medium leading-none",
+        isCurrentUser ? "text-self-block-muted" : "text-faint-foreground"
+      )}
+    >
+      {message.isEdited ? <em className="mr-1 font-sans not-italic">изм.</em> : null}
+      {formattedTime}
+    </span>
+  );
 
   return (
-    <div className="relative">
+    <div className={cn("relative", !isGrouped && "mt-2.5 first:mt-0")}>
     {isTouch ? (
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-muted text-muted-foreground transition-all duration-150",
+          "pointer-events-none absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-well text-muted-foreground transition-all duration-150",
           swipeReady ? "scale-100 opacity-100" : "scale-50 opacity-0"
         )}
       >
@@ -116,26 +127,26 @@ export const MessageItem = ({
         }
       }}
       className={cn(
-        "relative flex w-full items-end gap-2",
+        "relative flex w-full items-end gap-2.5",
         isCurrentUser ? "flex-row-reverse" : "flex-row"
       )}
     >
       {!isCurrentUser && (
-        <div className="flex w-8 flex-shrink-0 items-end">
+        <div className="w-8 flex-shrink-0">
           {showAvatar ? (
-            <Avatar className="h-8 w-8 ring-1 ring-[hsl(var(--panel-border))]">
-              {message.author?.avatarUrl ? (
-                <AvatarImage src={message.author.avatarUrl} alt={authorDisplayName} className="object-cover" />
-              ) : null}
-              <AvatarFallback>{authorInitials}</AvatarFallback>
-            </Avatar>
-          ) : <div className="w-8" />}
+            <PersonAvatar
+              name={authorDisplayName}
+              avatarUrl={message.author?.avatarUrl}
+              seed={message.author?.userId}
+              className="h-8 w-8 text-[11px]"
+            />
+          ) : null}
         </div>
       )}
 
       <div
         className={cn(
-          "flex flex-col max-w-[78%] sm:max-w-[72%]",
+          "flex min-w-0 max-w-[78%] flex-col gap-1 sm:max-w-[min(72%,620px)]",
           isCurrentUser ? "items-end" : "items-start"
         )}
       >
@@ -153,60 +164,38 @@ export const MessageItem = ({
         >
           <div
             className={cn(
-              "w-fit max-w-full",
+              "w-fit max-w-full rounded-bubble border px-3 pb-[7px] pt-2 text-body",
               // Touch: long-press opens the menu, so suppress the native text-selection callout
-              isTouch && "select-none [-webkit-touch-callout:none]"
+              isTouch ? "select-none [-webkit-touch-callout:none]" : "cursor-text select-text",
+              isCurrentUser
+                ? "border-transparent bg-self-block text-self-block-foreground"
+                : "border-hairline bg-bubble text-foreground",
+              hasTail && (isCurrentUser ? "rounded-br-tail" : "rounded-bl-tail")
             )}
           >
-            <Card
-              className={cn(
-                "relative w-fit max-w-full overflow-hidden rounded-lg text-sm backdrop-blur-none",
-                isTouch ? "select-none" : "cursor-text select-text",
-                showAvatar ? (!isCurrentUser ? "rounded-bl-none" : "rounded-br-none") : null,
-                isCurrentUser
-                  ? "!bg-[hsl(var(--self-block))] text-[hsl(var(--self-block-foreground))]"
-                  : "!bg-[hsl(var(--card))] text-foreground"
-              )}
-            >
-              <CardContent className="relative z-10 px-3.5 py-2.5">
-                {!isCurrentUser && showAuthorName ? (
-                  <div className="mb-1 text-xs font-medium text-muted-foreground">
-                    {authorDisplayName}
-                  </div>
-                ) : null}
-                {message.reply && (
-                  <div
-                    className={cn(
-                      "mb-2 rounded-lg pl-3 pr-2 py-2 text-xs backdrop-blur-none",
-                      isCurrentUser
-                        ? "border-[hsl(var(--self-block-foreground)/0.6)] bg-[hsl(var(--self-block-foreground)/0.1)]"
-                        : "border-[hsl(var(--panel-border))] bg-muted"
-                    )}
-                  >
-                    <div className="mb-0.5 flex items-center gap-1">
-                      <Reply className="h-3 w-3" />
-                      <span className="font-medium">{replyAuthorDisplayName}</span>
-                    </div>
-                    <p className="truncate">
-                        {message.reply.contentPreview}
-                        {message.reply.contentPreview.length >= 30 ? '...' : ''}
-                    </p>
-                  </div>
+            {!isCurrentUser && showAuthorName ? (
+              <span className={cn("spice-author mb-px block text-meta font-bold", authorTextClass[spice])}>
+                {authorDisplayName}
+              </span>
+            ) : null}
+            {message.reply && (
+              // Reply quote: a soft well pulled slightly past the text edges, no side stripe
+              <div
+                className={cn(
+                  "-mx-1 mb-1.5 mt-0.5 grid rounded-[12px] px-2.5 py-1.5 text-meta",
+                  isCurrentUser ? "bg-self-block-quote" : "bg-primary-soft"
                 )}
+              >
+                <b className={cn("font-[650]", isCurrentUser ? "text-self-block-foreground" : "text-primary-text")}>
+                  {replyAuthorDisplayName}
+                </b>
+                <span className={cn("truncate", isCurrentUser ? "text-self-block-muted" : "text-muted-foreground")}>
+                  {message.reply.contentPreview}
+                </span>
+              </div>
+            )}
 
-                <div className="flex items-end justify-between gap-2">
-                  <p className="whitespace-pre-wrap break-words leading-5 min-w-0">
-                    {message.content}
-                  </p>
-                  <span className={cn(
-                    "shrink-0 text-xs font-medium translate-y-0.5 select-none",
-                    isCurrentUser ? "text-[hsl(var(--self-block-foreground)/0.8)]" : "text-muted-foreground/80"
-                  )}>
-                    {formattedTime}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+            <MessageText content={message.content} isOwn={isCurrentUser} trailing={time} />
           </div>
         </MessageContextMenu>
 
@@ -219,4 +208,4 @@ export const MessageItem = ({
     </motion.div>
     </div>
   );
-};
+});
