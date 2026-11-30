@@ -1,9 +1,8 @@
-import React, {useEffect, useRef, useState} from "react";
-import {Button} from "@/components/ui/button";
-import {Textarea} from "@/components/ui/textarea";
-import {Edit2, Reply, SendHorizontal, X} from "lucide-react";
-import {AuthorStatus, MessageResponse} from "@/types/chat";
-import {cn} from "@/lib/utils";
+import React, { useEffect, useRef, useState } from "react";
+import { ArrowUp, Lock, Pencil, Reply, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AuthorStatus, MessageResponse } from "@/types/chat";
+import { cn } from "@/lib/utils";
 import { COARSE_POINTER, useMediaQuery } from "@/hooks/useMediaQuery";
 
 interface ChatInputProps {
@@ -15,21 +14,52 @@ interface ChatInputProps {
     onCancelReply?: () => void;
     onCancelEdit?: () => void;
     readOnly?: boolean;
+    /** «Сообщение в «Дизайн-продукт»» */
+    placeholder?: string;
     className?: string;
+    /** `float`: a frosted capsule over the chat (desktop). `tray`: a well capsule inside the phone tray */
+    variant?: "float" | "tray";
 }
 
+/** One line of text in the capsule: 38px = the send button, so the capsule stays 52px tall */
+const SINGLE_LINE_HEIGHT = 38;
+
+/** Without the right to write, the composer becomes a calm note in the same place */
+function ReadOnlyNote({ inTray }: { inTray: boolean }) {
+    return (
+        <div
+            role="status"
+            className={cn(
+                "flex items-center justify-center gap-2.5 rounded-capsule px-5 text-center text-[13.5px] font-medium leading-[1.35] text-muted-foreground",
+                inTray ? "min-h-[46px] border border-hairline bg-well" : "surface-frost min-h-[52px] shadow-float"
+            )}
+        >
+            <Lock className="h-[18px] w-[18px] shrink-0 text-faint-foreground" />
+            <span>Вы можете только читать этот чат</span>
+        </div>
+    );
+}
+
+/**
+ * The composer: a frosted capsule floating over the bottom of the chat. A reply or edit shows as a
+ * strip above it. Send appears once there is text.
+ */
 export const ChatInput = ({
-                              onSendMessage,
-                              onEditMessage,
-                              isLoading,
-                              replyToMessage,
-                              editingMessage,
-                              onCancelReply,
-                              onCancelEdit,
-                              readOnly = false,
-                              className,
-                          }: ChatInputProps) => {
+    onSendMessage,
+    onEditMessage,
+    isLoading,
+    replyToMessage,
+    editingMessage,
+    onCancelReply,
+    onCancelEdit,
+    readOnly = false,
+    placeholder = "Сообщение",
+    className,
+    variant = "float",
+}: ChatInputProps) => {
+    const inTray = variant === "tray";
     const [content, setContent] = useState("");
+    const [isMultiline, setIsMultiline] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // Phone keyboards have no Shift+Enter: Enter adds a new line, the button sends
     const isTouch = useMediaQuery(COARSE_POINTER);
@@ -50,26 +80,29 @@ export const ChatInput = ({
         }
     }, [editingMessage, replyToMessage]);
 
+    // Auto-resize; past one line the capsule relaxes to sheet corners so the text isn't clipped
+    useEffect(() => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        textarea.style.height = "auto";
+        textarea.style.height = textarea.scrollHeight + "px";
+        setIsMultiline(textarea.scrollHeight > SINGLE_LINE_HEIGHT + 1);
+    }, [content]);
+
+    const canSend = !!content.trim() && !isLoading && !readOnly;
+
     const handleSend = () => {
-        if (content.trim() && !isLoading && !readOnly) {
-            if (editingMessage && onEditMessage) {
-                // Edit existing message
-                onEditMessage(editingMessage.id, content);
-            } else {
-                // Send new message
-                onSendMessage(content, replyToMessage?.id);
-            }
-            setContent("");
-            // Reset height
-            if (textareaRef.current) {
-                textareaRef.current.style.height = 'auto';
-            }
-            // Clear reply/edit after sending
-            if (editingMessage && onCancelEdit) {
-                onCancelEdit();
-            } else if (onCancelReply) {
-                onCancelReply();
-            }
+        if (!canSend) return;
+        if (editingMessage && onEditMessage) {
+            onEditMessage(editingMessage.id, content);
+        } else {
+            onSendMessage(content, replyToMessage?.id);
+        }
+        setContent("");
+        if (editingMessage && onCancelEdit) {
+            onCancelEdit();
+        } else if (onCancelReply) {
+            onCancelReply();
         }
     };
 
@@ -81,10 +114,7 @@ export const ChatInput = ({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (readOnly) {
-            return;
-        }
-        if (isTouch || e.nativeEvent.isComposing) {
+        if (readOnly || isTouch || e.nativeEvent.isComposing) {
             return;
         }
         if (e.key === "Enter" && !e.shiftKey) {
@@ -93,125 +123,79 @@ export const ChatInput = ({
         }
     };
 
-    // Auto-resize textarea
-    useEffect(() => {
-        if (textareaRef.current) {
-            textareaRef.current.style.height = 'auto';
-            textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
-        }
-    }, [content]);
+    if (readOnly) {
+        return (
+            <div className={className}>
+                <ReadOnlyNote inTray={inTray} />
+            </div>
+        );
+    }
+
+    const banner = editingMessage
+        ? { icon: Pencil, title: "Редактирование", text: editingMessage.content, cancelLabel: "Отменить редактирование", onCancel: () => { setContent(""); onCancelEdit?.(); } }
+        : replyToMessage
+            ? { icon: Reply, title: getAuthorDisplayName(replyToMessage), text: replyToMessage.content, cancelLabel: "Отменить ответ", onCancel: () => onCancelReply?.() }
+            : null;
 
     return (
-        <div
-            className={cn(
-                "relative overflow-hidden rounded-lg",
-                "surface-panel-muted",
-                className
-            )}
-        >
-            {/* Edit banner */}
-            {editingMessage && (
-                <div className="px-3 pt-2 pb-1.5 border-b border-[hsl(var(--panel-border))] animate-in fade-in-0 slide-in-from-top-1 duration-150">
-                    <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                                <Edit2 className="h-3 w-3 text-muted-foreground shrink-0"/>
-                                <span className="text-xs font-medium text-muted-foreground">
-                Редактирование сообщения
-              </span>
-                            </div>
-                            <p className="text-sm text-muted-foreground truncate">
-                                {editingMessage.content.substring(0, 30)}
-                                {editingMessage.content.length > 30 ? '...' : ''}
-                            </p>
+        <div className={cn("grid gap-1.5", className)}>
+            {banner ? (
+                // Frost underneath: the strip floats over messages, and primary-soft alone is see-through
+                // (in the tray the tray itself is the frost)
+                <div className={cn("overflow-hidden rounded-float animate-in fade-in-0 slide-in-from-bottom-1 duration-150", !inTray && "surface-frost shadow-float")}>
+                    <div className="flex items-center gap-2 bg-primary-soft py-1.5 pl-3 pr-1.5 text-meta shadow-[inset_2px_0_0_hsl(var(--primary-text))]">
+                        <banner.icon className="h-4 w-4 shrink-0 text-primary-text" />
+                        <div className="grid min-w-0 flex-1">
+                            <b className="truncate font-semibold text-primary-text">{banner.title}</b>
+                            <span className="truncate text-muted-foreground">{banner.text}</span>
                         </div>
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="-my-1 h-9 w-9 shrink-0 md:h-7 md:w-7"
-                            onClick={() => { setContent(""); onCancelEdit?.(); }}
-                            aria-label="Отменить редактирование"
+                            className="shrink-0 rounded-capsule"
+                            onClick={banner.onCancel}
+                            aria-label={banner.cancelLabel}
+                            title={banner.cancelLabel}
                         >
-                            <X className="h-4 w-4"/>
+                            <X className="h-4 w-4" />
                         </Button>
                     </div>
                 </div>
-            )}
+            ) : null}
 
-            {/* Reply banner */}
-            {replyToMessage && !editingMessage && (
-                <div className="px-3 pt-2 pb-1.5 border-b border-[hsl(var(--panel-border))] animate-in fade-in-0 slide-in-from-top-1 duration-150">
-                    <div className="flex items-start justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                                <Reply className="h-3 w-3 text-muted-foreground shrink-0"/>
-                                <span className="text-xs font-medium text-muted-foreground">
-                Ответ на сообщение от {getAuthorDisplayName(replyToMessage)}
-              </span>
-                            </div>
-                            <p className="text-sm text-muted-foreground truncate">
-                                {replyToMessage.content.substring(0, 30)}
-                                {replyToMessage.content.length > 30 ? '...' : ''}
-                            </p>
-                        </div>
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="-my-1 h-9 w-9 shrink-0 md:h-7 md:w-7"
-                            onClick={onCancelReply}
-                            aria-label="Отменить ответ"
-                        >
-                            <X className="h-4 w-4"/>
-                        </Button>
-                    </div>
-                </div>
-            )}
-
-            {/* Input row */}
-            <div className="flex items-end gap-2 px-2 py-2">
-                <Textarea
+            <div
+                className={cn(
+                    "flex items-end gap-0.5 transition-[border-color] duration-fast focus-within:border-primary-text",
+                    inTray ? "min-h-[46px] border border-hairline bg-well p-1" : "surface-frost min-h-[52px] p-[7px] shadow-float",
+                    isMultiline ? (inTray ? "rounded-float" : "rounded-sheet") : "rounded-capsule"
+                )}
+            >
+                <textarea
                     ref={textareaRef}
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Введите сообщение..."
+                    placeholder={placeholder}
                     aria-label="Сообщение"
                     enterKeyHint={isTouch ? "enter" : "send"}
-                    className="
-          min-h-[2.25rem] max-h-32 md:min-h-[2rem] md:max-h-24 resize-none
-          !border-0 !bg-transparent !shadow-none !ring-0
-          backdrop-blur-none
-          !outline-none
-          focus-visible:!ring-0 focus-visible:!ring-offset-0
-          px-3 py-1.5
-          rounded-none
-        "
                     rows={1}
-                    readOnly={readOnly}
-                    title={readOnly ? "У вас нет прав на отправку сообщений в этом спейсе" : undefined}
+                    className="max-h-32 min-h-[38px] min-w-0 flex-1 resize-none bg-transparent px-3 py-[8.5px] text-body text-foreground outline-none placeholder:text-muted-foreground pointer-coarse:text-base md:max-h-40"
                 />
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleSend}
-                    disabled={readOnly || !content.trim() || isLoading}
-                    aria-label={editingMessage ? "Сохранить изменения" : "Отправить сообщение"}
-                    // Keep the keyboard open: don't move focus away from the textarea on tap
-                    onPointerDown={(e) => { if (e.pointerType !== "mouse") e.preventDefault(); }}
-                    className="
-          h-10 w-10 md:h-9 md:w-9 shrink-0 rounded-full
-          !bg-[hsl(var(--panel-surface-strong))]
-          !text-foreground
-          hover:!bg-[hsl(var(--panel-surface-strong))]
-          hover:!text-foreground
-          surface-panel-strong
-          ring-1 ring-[hsl(var(--panel-border))]
-          mb-0.5
-        "
-                >
-                    <SendHorizontal className="h-4 w-4"/>
-                </Button>
+                {content.trim() ? (
+                    <button
+                        type="button"
+                        onClick={handleSend}
+                        disabled={!canSend}
+                        aria-label={editingMessage ? "Сохранить изменения" : "Отправить"}
+                        title={editingMessage ? "Сохранить изменения" : "Отправить"}
+                        // Keep the keyboard open: don't move focus away from the textarea on tap
+                        onPointerDown={(e) => { if (e.pointerType !== "mouse") e.preventDefault(); }}
+                        className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-capsule bg-primary text-primary-foreground shadow-button transition-[background-color,transform] duration-fast hover:bg-primary-hover active:scale-[0.96] disabled:opacity-50"
+                    >
+                        <ArrowUp className="h-4 w-4" />
+                    </button>
+                ) : null}
             </div>
         </div>
     );
-}
+};

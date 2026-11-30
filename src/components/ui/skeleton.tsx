@@ -25,7 +25,7 @@ const Skeleton = ({
 
   return (
     <Comp
-      className={cn(variantClasses[variant], "rounded-md bg-muted", className)}
+      className={cn(variantClasses[variant], "rounded-row bg-well", className)}
       {...props}
     />
   )

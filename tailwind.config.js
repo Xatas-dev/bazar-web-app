@@ -1,3 +1,5 @@
+import plugin from "tailwindcss/plugin";
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ["class"],
@@ -22,10 +24,52 @@ export default {
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        // Bazar Frost grounds. Translucent tokens (well, frost, hairline, hover…) already carry
+        // their alpha, so don't add an opacity modifier to them.
+        surface: "hsl(var(--surface))",
+        shelf: "hsl(var(--shelf))",
+        bubble: "hsl(var(--bubble))",
+        well: "hsl(var(--well))",
+        frost: {
+          DEFAULT: "hsl(var(--frost))",
+          strong: "hsl(var(--frost-strong))",
+          line: "hsl(var(--frost-line))",
+        },
+        hairline: "hsl(var(--hairline))",
+        active: "hsl(var(--active))",
+        hover: "hsl(var(--hover))",
+        "faint-foreground": "hsl(var(--faint-foreground))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
+          hover: "hsl(var(--primary-hover))",
+          text: "hsl(var(--primary-text))",
+          soft: "hsl(var(--primary-soft))",
         },
+        "self-block": {
+          DEFAULT: "hsl(var(--self-block))",
+          foreground: "hsl(var(--self-block-foreground))",
+          muted: "hsl(var(--self-block-muted))",
+          quote: "hsl(var(--self-block-quote))",
+        },
+        signal: {
+          DEFAULT: "hsl(var(--signal))",
+          foreground: "hsl(var(--signal-foreground))",
+          text: "hsl(var(--signal-text))",
+          soft: "hsl(var(--signal-soft))",
+        },
+        spice: {
+          indigo: "hsl(var(--spice-indigo))",
+          saffron: "hsl(var(--spice-saffron))",
+          "saffron-text": "hsl(var(--spice-saffron-text))",
+          paprika: "hsl(var(--spice-paprika))",
+          cardamom: "hsl(var(--spice-cardamom))",
+          sumac: "hsl(var(--spice-sumac))",
+          clay: "hsl(var(--spice-clay))",
+          ink: "hsl(var(--spice-ink))",
+        },
+        overlay: "hsl(var(--overlay))",
+        "scrim-media": "hsl(var(--scrim-media))",
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
           foreground: "hsl(var(--secondary-foreground))",
@@ -33,6 +77,7 @@ export default {
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
+          soft: "hsl(var(--destructive-soft))",
         },
         success: {
           DEFAULT: "hsl(var(--success))",
@@ -67,6 +112,51 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        sheet: "var(--radius-sheet)",
+        float: "var(--radius-float)",
+        tile: "var(--radius-tile)",
+        row: "var(--radius-row)",
+        bubble: "var(--radius-bubble)",
+        tail: "var(--radius-tail)",
+        capsule: "var(--radius-capsule)",
+        space: "var(--radius-space)",
+      },
+      boxShadow: {
+        sheet: "var(--shadow-sheet)",
+        float: "var(--shadow-float)",
+        overlay: "var(--shadow-overlay)",
+        button: "var(--shadow-button)",
+        tile: "var(--shadow-tile)",
+      },
+      fontFamily: {
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
+      },
+      // Bazar Frost type scale: [size, { lineHeight, fontWeight, letterSpacing }]
+      fontSize: {
+        "large-title": ["30px", { lineHeight: "32px", fontWeight: "800", letterSpacing: "-0.035em" }],
+        title: ["22px", { lineHeight: "26px", fontWeight: "800", letterSpacing: "-0.02em" }],
+        heading: ["16px", { lineHeight: "22px", fontWeight: "750", letterSpacing: "-0.01em" }],
+        "row-title": ["15px", { lineHeight: "20px", fontWeight: "650" }],
+        body: ["14.5px", { lineHeight: "21px", fontWeight: "400" }],
+        ui: ["13.5px", { lineHeight: "18px", fontWeight: "550" }],
+        meta: ["12.5px", { lineHeight: "17px", fontWeight: "500" }],
+        eyebrow: ["10.5px", { lineHeight: "14px", fontWeight: "650", letterSpacing: "0.08em" }],
+        mono: ["11px", { lineHeight: "14px", fontWeight: "500" }],
+        // Rail and tray labels
+        label: ["10.5px", { lineHeight: "1.1", fontWeight: "600" }],
+      },
+      spacing: {
+        "space-list": "var(--space-list)",
+        "module-rail": "var(--module-rail)",
+        "sheet-header": "var(--sheet-header)",
+        control: "var(--control)",
+        "control-touch": "var(--control-touch)",
+      },
+      transitionDuration: {
+        fast: "var(--duration-fast)",
+        base: "var(--duration-base)",
+        slow: "var(--duration-slow)",
       },
       keyframes: {
         "accordion-down": {
@@ -125,5 +215,10 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [
+    require("tailwindcss-animate"),
+    // Touch devices: bigger controls (control-touch) and cheaper frost. A variant, not a `raw`
+    // screen: any raw screen switches off Tailwind's `max-*` breakpoint variants (max-md:…)
+    plugin(({ addVariant }) => addVariant("pointer-coarse", "@media (pointer: coarse)")),
+  ],
 }

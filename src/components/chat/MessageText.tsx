@@ -25,10 +25,12 @@ interface MessageTextProps {
   /** Own messages sit on the self-block colour, so links reuse its foreground */
   isOwn?: boolean;
   className?: string;
+  /** Rendered after the text inside the same block, e.g. the floating time */
+  trailing?: ReactNode;
 }
 
 /** Message body with clickable links that open in a new browser tab */
-export const MessageText = memo(function MessageText({ content, isOwn = false, className }: MessageTextProps) {
+export const MessageText = memo(function MessageText({ content, isOwn = false, className, trailing }: MessageTextProps) {
   const parts: ReactNode[] = [];
   let lastIndex = 0;
 
@@ -46,7 +48,7 @@ export const MessageText = memo(function MessageText({ content, isOwn = false, c
         rel="noopener noreferrer"
         className={cn(
           "break-all underline underline-offset-2 transition-opacity hover:opacity-80",
-          isOwn ? "text-[hsl(var(--self-block-foreground))] decoration-[hsl(var(--self-block-foreground)/0.6)]" : "text-[hsl(var(--chat-link))] decoration-[hsl(var(--chat-link)/0.5)]"
+          isOwn ? "text-self-block-foreground decoration-self-block-foreground/60" : "text-primary-text decoration-primary-text/50"
         )}
       >
         {url}
@@ -56,5 +58,11 @@ export const MessageText = memo(function MessageText({ content, isOwn = false, c
   }
   if (lastIndex < content.length) parts.push(content.slice(lastIndex));
 
-  return <p className={cn("min-w-0 whitespace-pre-wrap break-words leading-5", className)}>{parts}</p>;
+  // flow-root: the floating time stays inside the bubble when it wraps to its own line
+  return (
+    <p className={cn("flow-root min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]", className)}>
+      {parts}
+      {trailing}
+    </p>
+  );
 });

@@ -1,16 +1,12 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
+/** Mirrors the invite card: avatar, space name, the button */
 export default function JoinSpacePageSkeleton() {
   return (
-    <div className="flex flex-col items-center gap-8" aria-busy="true" aria-label="Загрузка приглашения">
-      <div className="w-40 pt-4 sm:w-48">
-        <Skeleton className="aspect-square w-full rounded-[var(--space-avatar-radius)]" />
-      </div>
-      <div className="flex w-full flex-col items-center gap-3">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-9 w-56" />
-      </div>
-      <Skeleton className="h-11 w-full rounded-full sm:w-52" />
+    <div className="grid w-full justify-items-center gap-3.5" aria-busy="true" aria-label="Загрузка приглашения">
+      <Skeleton className="h-[84px] w-[84px] rounded-space" />
+      <Skeleton className="h-[30px] w-52" />
+      <Skeleton className="mt-1.5 h-control-touch w-full" />
     </div>
   );
 }

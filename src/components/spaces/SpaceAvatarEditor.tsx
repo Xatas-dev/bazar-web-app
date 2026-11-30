@@ -7,9 +7,10 @@ interface SpaceAvatarEditorProps {
   avatarUrl?: string | null;
   canEdit: boolean;
   onNoPermission: () => void;
+  variant?: "hero" | "compact";
 }
 
-export function SpaceAvatarEditor({ spaceId, name, avatarUrl, canEdit, onNoPermission }: SpaceAvatarEditorProps) {
+export function SpaceAvatarEditor({ spaceId, name, avatarUrl, canEdit, onNoPermission, variant }: SpaceAvatarEditorProps) {
   const uploadMutation = useUploadSpaceAvatar();
   return (
     <AvatarEditor
@@ -21,6 +22,7 @@ export function SpaceAvatarEditor({ spaceId, name, avatarUrl, canEdit, onNoPermi
       successDescription="Новый аватар спейса сохранён."
       canEdit={canEdit}
       onNoPermission={onNoPermission}
+      variant={variant}
     />
   );
 }

@@ -73,6 +73,11 @@ export interface MessageResponse {
   allowedActions?: AllowedMessageAction[];
   reply?: ReplyMessage;
   reactions?: MessageReactionResponse[];
+  /**
+   * Client-only: set when an edit arrived over the WebSocket during this session.
+   * The API has no edited flag yet, so «изм.» is not shown after a reload.
+   */
+  isEdited?: boolean;
 }
 
 export interface MessagePageResponse {

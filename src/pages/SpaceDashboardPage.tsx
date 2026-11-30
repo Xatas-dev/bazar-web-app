@@ -1,46 +1,42 @@
 import { useEffect, useState } from "react";
-import type { ComponentType } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useDeleteSpace, useDeleteUserFromSpace, usePatchSpace, useSpaces, useSpaceUsers } from "@/hooks/useSpaces";
 import { useUser } from "@/hooks/useUser";
 import { usePanel } from "@/hooks/usePanel";
 import { BREAKPOINTS, useMediaQuery } from "@/hooks/useMediaQuery";
 import { confirmDialog } from "@/lib/dialogs";
 import { Button } from "@/components/ui/button";
-import { useGetRole, useGetUserRoles } from "@/hooks/useRoles";
-import { ArrowLeft, ChevronRight, EllipsisVertical, EyeOff, HardDrive, LogOut, MessageSquare } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { useGetRole, useGetRoles, useGetUserRoles } from "@/hooks/useRoles";
+import { useJoinRequests } from "@/hooks/useJoinRequests";
+import { Folder, Lock, MessageSquare, X } from "lucide-react";
 import type { GetSpacesResponse } from "@/types/space";
-import { AnimatePresence, motion } from "framer-motion";
 import { ChatTab } from "@/components/chat/ChatTab";
 import { StorageTab } from "@/components/storage/StorageTab";
 import { getPermissionKey, SPACE_PERMISSIONS } from "@/lib/permissions";
-import { ProfileRail } from "@/components/ProfileRail";
 import { Skeleton } from "@/components/ui/skeleton";
 import { notify } from "@/lib/notifications";
-import { SpaceSettingsDrawer } from "@/components/spaces/SpaceSettingsDrawer";
-import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
 import { cn } from "@/lib/utils";
+import { toast } from "@/hooks/use-toast";
+import { SheetHeader } from "@/components/shell/SheetHeader";
+import { SpaceSettingsView } from "@/components/settings/SpaceSettingsView";
+import { SpaceMenu } from "@/components/shell/SpaceMenu";
+import { ModuleRail, type ModuleRailItem } from "@/components/shell/ModuleRail";
+import { PhoneSpaceHeader } from "@/components/phone/PhoneSpaceHeader";
+import { PhoneTray, type PhoneTrayModule } from "@/components/phone/PhoneTray";
+import { PhoneSpaceSheet } from "@/components/phone/PhoneSpaceSheet";
+import { PhoneMembers } from "@/components/phone/PhoneMembers";
+import { PhoneRequests } from "@/components/phone/PhoneRequests";
+import { PhoneSettings } from "@/components/phone/PhoneSettings";
+import { PhoneScreen } from "@/components/phone/PhoneScreen";
+import { SettingsRoles } from "@/components/settings/SettingsRoles";
 
 // `invisible` alone lags: buttons with `transition-all` animate their inherited `visibility`, so they
 // linger after the switch. `opacity-0` on the panel hides everything instantly; `invisible` keeps
 // the hidden tab out of focus order and the accessibility tree.
 const workspaceContentClass =
   "mt-0 min-h-0 overflow-visible [grid-area:1/1] data-[state=inactive]:pointer-events-none data-[state=inactive]:invisible data-[state=inactive]:opacity-0";
-const sharedTabsListClass = "surface-panel-muted inline-flex h-auto gap-1 rounded-full p-1 text-muted-foreground";
-const sharedTabsTriggerClass =
-  "group inline-flex h-10 items-center justify-center gap-2 overflow-hidden rounded-full px-3 max-md:w-10 max-md:px-0 text-sm font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground";
-// Phones: icon-only 40px squares, labels never expand (`max-md:`); desktop keeps the expanding label
-const sharedTabsLabelClass =
-  "max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 group-hover:max-w-24 group-hover:opacity-100 group-data-[state=active]:max-w-24 group-data-[state=active]:opacity-100 max-md:hidden";
-
 /** «1 участник», «3 участника», «12 участников» */
 function formatMemberCount(count: number): string {
   const mod10 = count % 10;
@@ -52,33 +48,6 @@ function formatMemberCount(count: number): string {
         ? "участника"
         : "участников";
   return `${count} ${word}`;
-}
-
-function WorkspaceTabsTrigger({
-  value,
-  icon: Icon,
-  label,
-  disabled,
-  title,
-}: {
-  value: string;
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  disabled?: boolean;
-  title?: string;
-}) {
-  return (
-    <TabsTrigger
-      value={value}
-      disabled={disabled}
-      title={title}
-      className={sharedTabsTriggerClass}
-      aria-label={label}
-    >
-      <Icon className="h-4 w-4 shrink-0" />
-      {!disabled && <span className={sharedTabsLabelClass}>{label}</span>}
-    </TabsTrigger>
-  );
 }
 
 export default function SpaceDashboardPage() {
@@ -117,12 +86,17 @@ export default function SpaceDashboardPage() {
   // Same cache entry as the «Участники» tab
   const { data: spaceUsersData } = useSpaceUsers(id);
   const memberCount = spaceUsersData?.users.length;
+  // Counts for the space menu; same cache entries as the settings tabs
+  const isDesktop = useMediaQuery(BREAKPOINTS.md);
+  const { data: rolesData } = useGetRoles(id, canReadRoles);
+  const { data: joinRequestsData } = useJoinRequests(id, canAddMember);
   const navigate = useNavigate();
 
    const currentSpace = spacesData?.spaces.find((s) => s.id === id);
    const [spaceName, setSpaceName] = useState("");
   const panel = usePanel();
-  const isDesktop = useMediaQuery(BREAKPOINTS.md);
+  // Phones: the tray element the chat composer renders into
+  const [trayComposer, setTrayComposer] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (currentSpace) {
@@ -205,25 +179,6 @@ export default function SpaceDashboardPage() {
     else navigate("/spaces", { replace: true });
   };
 
-  const workspaceTabsList = (
-    <TabsList className={sharedTabsListClass}>
-      <WorkspaceTabsTrigger
-        value="chat"
-        icon={MessageSquare}
-        label="Чат"
-        disabled={!canReadChat}
-        title={!canReadChat ? "У вас нет прав на просмотр чата" : "Чат"}
-      />
-      <WorkspaceTabsTrigger
-        value="storage"
-        icon={HardDrive}
-        label="Хранилище"
-        disabled={!canReadStorage}
-        title={!canReadStorage ? "У вас нет прав на просмотр хранилища" : "Хранилище"}
-      />
-    </TabsList>
-  );
-
   const handleUpdateSpace = (options?: { onSuccess?: () => void }) => {
     if (!spaceName.trim()) {
       notify.error.validation("Название спейса обязательно.");
@@ -236,162 +191,272 @@ export default function SpaceDashboardPage() {
     );
   };
 
+  const spaceTitle = currentSpace ? currentSpace.name : `Спейс #${id}`;
+  // Counts and subtitle for the space menu (desktop) and the space sheet (phones)
+  const pendingRequests = joinRequestsData?.pages[0]?.total ?? 0;
+  // The roles response can come back without a `roles` array (e.g. no right to read roles)
+  const rolesCount = Array.isArray(rolesData?.roles) ? rolesData.roles.filter((role) => role.isVisible).length : undefined;
+  const roleLabel = isCreator ? "вы создатель" : assignedRole?.name ? `роль «${assignedRole.name}»` : null;
+  const menuSubtitle =
+    memberCount !== undefined ? [formatMemberCount(memberCount), roleLabel].filter(Boolean).join(" · ") : undefined;
+
+  const workspaceContent =
+    !canReadChat && !canReadStorage ? (
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-6">
+        <div className="grid justify-items-center gap-2.5 text-center">
+          <span className="grid h-[52px] w-[52px] place-items-center rounded-[18px] bg-well text-faint-foreground">
+            <Lock className="h-[22px] w-[22px]" />
+          </span>
+          <p className="text-heading">У вас нет доступа к модулям спейса</p>
+          <p className="max-w-[34ch] text-[13.5px] font-medium leading-[19px] text-muted-foreground">
+            Обратитесь к администратору спейса, чтобы получить доступ.
+          </p>
+        </div>
+      </div>
+    ) : (
+      // Both tabs share one grid cell; visited tabs stay mounted and the inactive one is only
+      // made invisible, so switching is instant and keeps scroll position + the chat socket
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+        <TabsContent value="chat" forceMount={isTabMounted("chat") || undefined} className={workspaceContentClass}>
+          <ChatTab
+            spaceId={id}
+            canWrite={canWriteChat}
+            placeholder={isDesktop ? `Сообщение в «${spaceTitle}»` : "Сообщение"}
+            composerTarget={isDesktop ? undefined : trayComposer}
+          />
+        </TabsContent>
+
+        <TabsContent value="storage" forceMount={isTabMounted("storage") || undefined} className={workspaceContentClass}>
+          {/* Desktop: the storage view starts under the sheet's frosted header */}
+          <div className="h-full md:pt-sheet-header">
+            <StorageTab spaceId={id} canUpload={canUploadStorage} canDownload={canDownloadStorage} canDelete={canDeleteStorage} />
+          </div>
+        </TabsContent>
+      </div>
+    );
+
+  if (isDesktop) {
+    // A module the role can't see isn't in the rail at all
+    const modules: ModuleRailItem[] = [
+      ...(canReadChat ? [{ id: "chat", label: "Чат", icon: MessageSquare }] : []),
+      ...(canReadStorage ? [{ id: "storage", label: "Файлы", icon: Folder }] : []),
+    ];
+    // Adding modules has no API yet: admins get a «Скоро» note
+    const handleAddModule = canWriteSpace
+      ? () =>
+          toast({
+            title: "Скоро",
+            description: "Новые модули появятся в одном из следующих обновлений.",
+          })
+      : undefined;
+    const hasRail = modules.length > 0 || !!handleAddModule;
+    // Desktop settings replace the module inside the sheet; the module stays mounted underneath
+    // (chat socket, scroll position) and the rail shows no module as open
+    const settingsOpen = panel.active === "space-settings";
+    const settingsTab = panel.state.settingsTab ?? "overview";
+
+    return (
+      <Tabs
+        value={workspaceTab}
+        onValueChange={(value) => setWorkspaceTab(value as "chat" | "storage")}
+        className="flex h-full min-h-0 overflow-clip"
+      >
+        <section className={cn("surface-sheet relative my-3 min-w-0 flex-1 overflow-hidden rounded-sheet", !hasRail && "mr-3")}>
+          {/* Keyed so per-space state (reply draft, folder) resets; no fade — it read as a blink */}
+          <div key={id} className={cn("absolute inset-0 flex flex-col", settingsOpen && "invisible")} aria-hidden={settingsOpen || undefined}>
+            {workspaceContent}
+          </div>
+
+          {settingsOpen ? (
+            <div className="absolute inset-0 z-[3] flex flex-col bg-surface pt-sheet-header">
+              <SpaceSettingsView
+                key={id}
+                spaceId={id}
+                spaceName={spaceTitle}
+                avatarUrl={currentSpace?.avatarUrl}
+                permissions={{
+                  isCreator,
+                  canWriteSpace,
+                  canDeleteSpace,
+                  canAddMember,
+                  canDeleteMember,
+                  canAssignRoles,
+                  canReadRoles,
+                  canCreateRoles,
+                  canEditRoles,
+                }}
+                memberCount={memberCount}
+                rolesCount={rolesCount}
+                pendingRequests={pendingRequests}
+                tab={settingsTab}
+                onTabChange={(tab) => panel.replace({ settingsTab: tab, roleScreen: undefined })}
+                draftName={spaceName}
+                setDraftName={setSpaceName}
+                onSaveName={handleUpdateSpace}
+                isSavingName={patchSpaceMutation.isPending}
+                onDeleteSpace={handleDeleteSpace}
+              />
+            </div>
+          ) : null}
+
+          <SheetHeader
+            frosted={!settingsOpen && workspaceTab === "chat"}
+            actions={
+              settingsOpen ? (
+                <Button variant="ghost" size="icon" onClick={panel.close} aria-label="Закрыть настройки" title="Закрыть настройки">
+                  <X className="h-4 w-4" />
+                </Button>
+              ) : undefined
+            }
+            title={
+              settingsOpen ? (
+                <div className="grid min-w-0">
+                  <h2 className="truncate text-[18px] font-extrabold leading-[1.15] tracking-[-0.02em]">Настройки спейса</h2>
+                  <span className="truncate text-meta text-muted-foreground">{spaceTitle}</span>
+                </div>
+              ) : isSpacesLoading ? (
+                <div className="flex items-center gap-2.5">
+                  <Skeleton className="h-[34px] w-[34px] rounded-space" />
+                  <Skeleton className="h-5 w-40" />
+                </div>
+              ) : (
+                <SpaceMenu
+                  spaceId={id}
+                  name={spaceTitle}
+                  avatarUrl={currentSpace?.avatarUrl}
+                  subtitle={menuSubtitle}
+                  memberCount={memberCount}
+                  rolesCount={rolesCount}
+                  pendingRequests={pendingRequests}
+                  canInvite={canAddMember}
+                  canReadRoles={canReadRoles}
+                  canManageSpace={canWriteSpace || canDeleteSpace}
+                  canLeave={!!userId && !leaveSpaceMutation.isPending}
+                  onOpenSettings={(tab) => panel.open("space-settings", { settingsTab: tab })}
+                  onLeave={handleLeaveSpace}
+                />
+              )
+            }
+          />
+        </section>
+
+        {hasRail ? (
+          <div className="ml-3 flex">
+            <ModuleRail
+              modules={modules}
+              active={settingsOpen ? "" : workspaceTab}
+              onSelect={(tab) => {
+                if (settingsOpen) panel.close();
+                setWorkspaceTab(tab as "chat" | "storage");
+              }}
+              onAdd={handleAddModule}
+            />
+          </div>
+        ) : null}
+
+      </Tabs>
+    );
+  }
+
+  // Phones: space settings are full-screen pages over the space; sections the role can't open
+  // fall back to «Настройки».
+  const phoneSettingsTab = panel.state.settingsTab ?? "overview";
+  const phoneSettings =
+    phoneSettingsTab === "members" ? (
+      <PhoneMembers
+        spaceId={id}
+        canAddMember={canAddMember}
+        canDeleteMember={canDeleteMember}
+        canAssignRoles={canAssignRoles}
+        onBack={panel.back}
+      />
+    ) : phoneSettingsTab === "requests" && canAddMember ? (
+      <PhoneRequests spaceId={id} onBack={panel.back} />
+    ) : phoneSettingsTab === "roles" && canReadRoles ? (
+      <PhoneScreen onBack={panel.back}>
+        <SettingsRoles spaceId={id} canCreate={canCreateRoles} canEdit={canEditRoles} />
+      </PhoneScreen>
+    ) : (
+      <PhoneSettings
+        spaceId={id}
+        spaceName={spaceTitle}
+        avatarUrl={currentSpace?.avatarUrl}
+        canWriteSpace={canWriteSpace}
+        canDeleteSpace={canDeleteSpace}
+        canAddMember={canAddMember}
+        canReadRoles={canReadRoles}
+        memberCount={memberCount}
+        rolesCount={rolesCount}
+        pendingRequests={pendingRequests}
+        draftName={spaceName}
+        setDraftName={setSpaceName}
+        onSave={handleUpdateSpace}
+        isSaving={patchSpaceMutation.isPending}
+        onDeleteSpace={handleDeleteSpace}
+        onOpenMembers={() => panel.push({ settingsTab: "members" })}
+        onOpenRequests={() => panel.push({ settingsTab: "requests" })}
+        onOpenRoles={() => panel.push({ settingsTab: "roles" })}
+        onBack={panel.back}
+      />
+    );
+
+  // Phones: full-bleed surface, a floating header on top and the tray (composer + modules) below
+  const phoneModules: PhoneTrayModule[] = [
+    ...(canReadChat ? [{ id: "chat", label: "Чат", icon: MessageSquare }] : []),
+    ...(canReadStorage ? [{ id: "storage", label: "Файлы", icon: Folder }] : []),
+  ];
+
   return (
     <Tabs
       value={workspaceTab}
       onValueChange={(value) => setWorkspaceTab(value as "chat" | "storage")}
-      className="flex h-full min-h-0 flex-col overflow-clip"
+      className="relative h-full min-h-0 overflow-hidden bg-surface [--phone-top:calc(env(safe-area-inset-top)+64px)]"
     >
-      <div className="surface-shell relative z-20 flex-shrink-0 border-b border-border px-1 py-1 md:px-4 md:py-2">
-        <div className="flex items-center gap-1 md:gap-3">
-          {!isDesktop ? (
-            <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={handleBack} aria-label="К списку спейсов">
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-          ) : null}
-          {/* Whole block opens the settings: hover/press surface, member count and a chevron make that obvious */}
-          <button
-            type="button"
-            onClick={() => panel.open("space-settings")}
-            className={cn(
-              "group flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors md:flex-initial md:py-1.5 md:pr-3",
-              "hover:border-[hsl(var(--panel-border))] hover:bg-[hsl(var(--panel-surface-muted))] active:bg-accent",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              panel.active === "space-settings" && "border-[hsl(var(--panel-border))] bg-[hsl(var(--panel-surface-muted))]"
-            )}
-            aria-expanded={panel.active === "space-settings"}
-            aria-controls="space-settings-drawer"
-            aria-label={`Открыть настройки спейса ${currentSpace?.name ?? ""}`.trim()}
-          >
-            {isSpacesLoading ? (
-              <Skeleton className="h-10 w-10 shrink-0 rounded-full md:h-11 md:w-11" />
-            ) : (
-              <SpaceAvatar
-                name={currentSpace?.name ?? `Спейс #${id}`}
-                avatarUrl={currentSpace?.avatarUrl}
-                className="h-10 w-10 shrink-0 md:h-11 md:w-11"
-                fallbackClassName="text-sm"
-              />
-            )}
-            {/* min-w-0 + truncate: a long name shrinks first and never pushes the menu out */}
-            <span className="flex min-w-0 flex-1 flex-col md:flex-initial">
-              <h1 className="min-w-0 truncate text-base font-bold leading-tight md:text-xl">
-                <AnimatePresence mode="wait">
-                  <motion.span
-                    key={id}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                  >
-                    {isSpacesLoading ? (
-                      <Skeleton className="h-6 w-32 md:h-7 md:w-56" />
-                    ) : currentSpace ? (
-                      currentSpace.name
-                    ) : (
-                      `Спейс #${id}`
-                    )}
-                  </motion.span>
-                </AnimatePresence>
-              </h1>
-              <span className="truncate text-xs text-muted-foreground transition-colors group-hover:text-foreground">
-                {memberCount !== undefined ? `${formatMemberCount(memberCount)} · настройки` : "Настройки спейса"}
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground" />
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="ml-auto h-11 w-11 shrink-0 rounded-full md:h-10 md:w-10"
-                aria-label="Действия со спейсом"
-              >
-                <EllipsisVertical className="h-5 w-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-52">
-              <DropdownMenuItem
-                onSelect={handleLeaveSpace}
-                disabled={!userId || leaveSpaceMutation.isPending}
-                className="h-11 gap-3 text-destructive focus:text-destructive md:h-9"
-              >
-                <LogOut className="h-4 w-4" />
-                Выйти из спейса
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+      {/* Keyed so per-space state (reply draft, folder) resets */}
+      <div key={id} className="absolute inset-0 flex flex-col">
+        {workspaceContent}
       </div>
 
-      <div className="flex min-h-0 flex-1 items-stretch overflow-clip">
-        <div className="flex min-h-0 flex-1 flex-col overflow-clip">
-          {/* Keyed so per-space state (reply draft, folder) resets; no fade — it read as a blink */}
-          <div key={id} className="flex min-h-0 flex-1 flex-col">
-              {/* Floating pill (top-right on phones, top-left on desktop); the chat scrolls underneath it */}
-              <div className="relative z-20 flex-shrink-0 px-3 pb-2 pt-2 md:px-4 md:pb-3 md:pt-0">
-                <div className="relative flex items-center justify-end gap-3 md:justify-start">{workspaceTabsList}</div>
-              </div>
+      <PhoneSpaceHeader
+        spaceId={id}
+        name={spaceTitle}
+        avatarUrl={currentSpace?.avatarUrl}
+        isLoading={isSpacesLoading}
+        onBack={handleBack}
+        onOpenSpace={() => panel.open("space-sheet")}
+      />
 
-              {!canReadChat && !canReadStorage ? (
-                <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-6 text-muted-foreground">
-                  <div className="flex flex-col items-center gap-3 text-center">
-                    <EyeOff className="h-12 w-12 opacity-50" />
-                    <p className="text-base font-medium">У вас нет прав на просмотр содержимого</p>
-                    <p className="text-sm text-muted-foreground">
-                      Обратитесь к администратору спейса, чтобы получить доступ
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                // Both tabs share one grid cell; visited tabs stay mounted and the inactive one is only
-                // made invisible, so switching is instant and keeps scroll position + the chat socket
-                <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:px-6 md:pb-6">
-                  <TabsContent
-                    value="chat"
-                    forceMount={isTabMounted("chat") || undefined}
-                    className={workspaceContentClass}
-                  >
-                    <ChatTab spaceId={id} canWrite={canWriteChat} />
-                  </TabsContent>
+      <PhoneSpaceSheet
+        open={panel.active === "space-sheet"}
+        onClose={panel.close}
+        spaceId={id}
+        name={spaceTitle}
+        avatarUrl={currentSpace?.avatarUrl}
+        subtitle={menuSubtitle}
+        rolesCount={rolesCount}
+        pendingRequests={pendingRequests}
+        canInvite={canAddMember}
+        canReadRoles={canReadRoles}
+        canManageSpace={canWriteSpace || canDeleteSpace}
+        canLeave={!!userId && !leaveSpaceMutation.isPending}
+        onOpenSettings={(tab) => panel.open("space-settings", { settingsTab: tab })}
+        onLeave={() => {
+          panel.close();
+          void handleLeaveSpace();
+        }}
+      />
 
-                  <TabsContent
-                    value="storage"
-                    forceMount={isTabMounted("storage") || undefined}
-                    className={workspaceContentClass}
-                  >
-                    <StorageTab spaceId={id} canUpload={canUploadStorage} canDownload={canDownloadStorage} canDelete={canDeleteStorage}/>
-                  </TabsContent>
-                </div>
-              )}
-          </div>
-        </div>
+      {phoneModules.length > 0 ? (
+        <PhoneTray
+          modules={phoneModules}
+          active={workspaceTab}
+          onSelect={(tab) => setWorkspaceTab(tab as "chat" | "storage")}
+          composerRef={setTrayComposer}
+          showComposer={workspaceTab === "chat"}
+        />
+      ) : null}
 
-         <SpaceSettingsDrawer
-           open={panel.active === "space-settings"}
-           onClose={panel.close}
-           id={id}
-           currentSpaceName={currentSpace ? currentSpace.name : `Спейс #${id}`}
-           currentSpaceAvatarUrl={currentSpace?.avatarUrl}
-           spaceName={spaceName}
-           setSpaceName={setSpaceName}
-           isCreator={isCreator}
-           canReadRoles={canReadRoles}
-           canCreateRoles={canCreateRoles}
-           canAssignRoles={canAssignRoles}
-           canEditRoles={canEditRoles}
-           canDeleteSpace={canDeleteSpace}
-           canWriteSpace={canWriteSpace}
-           canAddMember={canAddMember}
-           canDeleteMember={canDeleteMember}
-           onUpdateSpace={handleUpdateSpace}
-           onDeleteSpace={handleDeleteSpace}
-           isSaving={patchSpaceMutation.isPending}
-            onNoPermissionSave={() => notify.error.forbidden()}
-            onNoPermissionDelete={() => notify.error.forbidden()}
-          />
-          <ProfileRail />
-      </div>
+      {panel.active === "space-settings" ? phoneSettings : null}
     </Tabs>
   );
 }

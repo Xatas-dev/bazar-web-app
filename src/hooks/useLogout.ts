@@ -1,8 +1,9 @@
 import { useCallback } from "react";
 import { pushService } from "@/services/pushService";
 
+/** Signs out and goes to `redirectTo` (the landing page by default) */
 export function useLogout() {
-  return useCallback(async () => {
+  return useCallback(async (redirectTo: string = "/") => {
     try {
       await pushService.unsubscribe();
 
@@ -15,7 +16,7 @@ export function useLogout() {
     } catch (error) {
       console.error("Выход не удался", error);
     } finally {
-      window.location.href = "/";
+      window.location.href = redirectTo;
     }
   }, []);
 }

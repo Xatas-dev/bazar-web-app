@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useRef, useState, type ComponentType, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -6,7 +6,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useLongPress } from "@/hooks/useLongPress";
 import { ChatReactionResponse, MessageResponse, AllowedMessageAction } from "@/types/chat";
 import { Trash2, Reply, Edit2, Users, ArrowLeft, Copy, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,10 +29,13 @@ interface MessageContextMenuProps {
 }
 
 /**
- * Pointer-ups this soon after opening belong to the gesture that opened the menu (right-click release,
- * long-press lift). Radix selects items on pointer-up, so they must be ignored or they hit a random item.
+ * Pointer-ups this soon after opening belong to the gesture that opened the menu (right-click release).
+ * Radix selects items on pointer-up, so they must be ignored or they hit a random item.
  */
 const OPEN_GESTURE_GUARD_MS = 300;
+
+/** How far (px) a finger may move and still count as a tap */
+const TAP_MOVE_TOLERANCE = 10;
 
 /** Reactions shown in the collapsed desktop row; the rest sit behind the expand chevron */
 const COLLAPSED_REACTION_COUNT = 5;
@@ -94,13 +96,27 @@ export const MessageContextMenu = ({
     openedAtRef.current = performance.now();
     setOpen(true);
   };
-  const longPress = useLongPress(openMenu, { enabled: isTouch });
 
   const swallowOpeningPointerUp = (event: ReactPointerEvent) => {
     if (performance.now() - openedAtRef.current < OPEN_GESTURE_GUARD_MS) {
       event.preventDefault();
       event.stopPropagation();
     }
+  };
+
+  // Touch: a tap on the message opens the menu. A finger that moved (scroll, swipe-to-reply) isn't
+  // a tap, and taps on links, reactions or the reply quote keep their own action.
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const handleTapStart = (event: ReactPointerEvent) => {
+    tapStartRef.current = event.pointerType === "mouse" ? null : { x: event.clientX, y: event.clientY };
+  };
+  const handleTap = (event: ReactMouseEvent) => {
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
+    if (!isTouch || !start) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_MOVE_TOLERANCE) return;
+    if ((event.target as HTMLElement).closest("a, button, input, textarea")) return;
+    openMenu();
   };
   const [showReactionUsers, setShowReactionUsers] = useState(false);
   const [reactionsExpanded, setReactionsExpanded] = useState(false);
@@ -139,7 +155,7 @@ export const MessageContextMenu = ({
         aria-label={`Реакция ${reaction.value}`}
         className={cn(
           "h-10 w-10 shrink-0 cursor-pointer justify-center rounded-full p-0 text-xl transition-transform hover:scale-110 active:scale-90",
-          reacted && "bg-primary/15 ring-1 ring-inset ring-primary/40"
+          reacted && "bg-primary-soft ring-1 ring-inset ring-primary-text/30"
         )}
       >
         {reaction.value}
@@ -156,7 +172,8 @@ export const MessageContextMenu = ({
           event.preventDefault();
           openMenu();
         }}
-        {...longPress}
+        onPointerDown={handleTapStart}
+        onClick={handleTap}
       >
         {children}
         {/* Invisible anchor covering the bubble: the menu opens below it or flips above it, never over it.
@@ -171,15 +188,15 @@ export const MessageContextMenu = ({
         align={isOwn ? "end" : "start"}
         sideOffset={6}
         collisionPadding={12}
-        onPointerUpCapture={swallowOpeningPointerUp}
         // Don't return focus to the hidden anchor on close: focusing it scrolls the list back to this
         // message (undoing the jump to the bottom on "Ответить") and steals focus from the composer
+        onPointerUpCapture={swallowOpeningPointerUp}
         onCloseAutoFocus={(event) => event.preventDefault()}
         className="flex w-[17rem] max-w-[calc(100vw-1.5rem)] flex-col gap-2"
       >
         {/* Floating reaction bar (its own surface, same width as the menu) */}
         {availableReactions.length > 0 && !showReactionUsers ? (
-          <div className="surface-panel-muted rounded-lg p-1" role="group" aria-label="Реакции">
+          <div className="surface-frost-strong rounded-capsule p-1" role="group" aria-label="Реакции">
             {isTouch ? (
               <div className="flex gap-1 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {availableReactions.map(renderReaction)}
@@ -208,7 +225,7 @@ export const MessageContextMenu = ({
         ) : null}
 
         {/* Action menu */}
-        <div className="surface-panel-muted rounded-lg p-1">
+        <div className="surface-frost-strong rounded-float p-1.5">
           {showReactionUsers ? (
             <>
               <MenuAction

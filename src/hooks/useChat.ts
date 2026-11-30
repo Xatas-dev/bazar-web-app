@@ -2,15 +2,22 @@ import { chatAxiosInstance } from '@/lib/axios';
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tanstack/react-query';
 import { ChatResponse, CreateChatRequest, MessagePageResponse, CreateMessageRequest, DeleteMessagesRequest, EditMessageRequest } from '@/types/chat';
 
-export const useGetChatBySpace = (spaceId: number) => {
+/**
+ * `silent`: a background request (e.g. the space list preview) that must not show error toasts,
+ * since a missing chat (404) or missing chat access (403) is expected there.
+ */
+export const useGetChatBySpace = (spaceId: number, { silent = false }: { silent?: boolean } = {}) => {
   return useQuery<ChatResponse, Error>({
     queryKey: ['chat', 'space', spaceId],
     queryFn: async () => {
       if (!spaceId) throw new Error('Space ID is required');
-      const response = await chatAxiosInstance.get<ChatResponse>(`/v1/spaces/${spaceId}/chats`);
+      const response = await chatAxiosInstance.get<ChatResponse>(`/v1/spaces/${spaceId}/chats`, {
+        skipErrorToast: silent,
+      });
       return response.data;
     },
     enabled: !!spaceId,
+    ...(silent ? { retry: false } : {}),
   });
 };
 

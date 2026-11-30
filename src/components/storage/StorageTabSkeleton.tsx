@@ -1,40 +1,36 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
-const NodeRowSkeleton = () => (
-  <div className="flex items-center gap-3 px-3 py-2.5">
-    <Skeleton className="h-10 w-10 shrink-0 rounded-md" />
-    <div className="min-w-0 flex-1 space-y-1.5">
-      <Skeleton className="h-4 w-2/5" />
-      <Skeleton className="h-3 w-3/5" />
+const ROW_GRID = "grid grid-cols-[40px_minmax(0,1fr)_44px] gap-3 md:grid-cols-[40px_minmax(0,1fr)_160px_140px_100px_36px] md:gap-3.5"
+
+/** Mirrors StorageTab: path + actions, the column header, then file rows */
+export const StorageTabSkeleton = () => (
+  <div className="mx-auto flex h-full w-full max-w-[1360px] flex-col" aria-hidden>
+    <div className="flex items-center gap-3 px-3 py-3.5 md:px-6">
+      <Skeleton className="h-4 w-28" />
+      <span className="flex-1" />
+      <Skeleton className="h-control w-32 max-md:hidden" />
+      <Skeleton className="h-control w-28" />
+    </div>
+    <div className="ml-3 md:ml-6">
+      <div className={`${ROW_GRID} h-9 items-center border-b border-hairline pr-6 max-md:hidden`}>
+        <span />
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-3 w-14" />
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-3 w-12" />
+      </div>
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className={`${ROW_GRID} h-14 items-center border-b border-hairline pr-3 md:pr-6`}>
+          <Skeleton className="h-10 w-10" />
+          <Skeleton className="h-3.5 w-48 max-w-full" />
+          <div className="flex items-center gap-2 max-md:hidden">
+            <Skeleton className="h-[22px] w-[22px] rounded-full" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+          <Skeleton className="h-3 w-20 max-md:hidden" />
+          <Skeleton className="h-3 w-12 max-md:hidden" />
+        </div>
+      ))}
     </div>
   </div>
 )
-
-/** Mirrors StorageTab: path line, one list panel, floating action bar. */
-export const StorageTabSkeleton = () => {
-  return (
-    <div className="relative flex h-full min-h-0 flex-col" aria-hidden>
-      <div className="relative z-0 -mt-14 min-h-0 flex-1 overflow-hidden pt-14 md:-mt-16 md:pt-16">
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-3 sm:px-6">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <div className="surface-panel divide-y divide-[hsl(var(--panel-border))] overflow-hidden rounded-lg">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <NodeRowSkeleton key={i} />
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 md:bottom-6">
-        <div className="mx-auto w-full max-w-4xl px-3 md:px-6">
-          <div className="surface-panel-muted flex items-center gap-2 rounded-lg p-1.5 pl-4">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="ml-auto h-10 w-28 rounded-full" />
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}

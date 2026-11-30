@@ -1,64 +1,161 @@
+/*
+ * Bazar Frost — design tokens (source of truth: ai/DESIGN.md, the "Bazar Frost" design system).
+ * Colours are HSL triplets (optionally with "/ alpha") so they work as `hsl(var(--token))`
+ * and as Tailwind colours. Light is `:root`, dark is `.dark` on <html>.
+ */
 :root {
-  --background: 0 0% 100%;
-  --foreground: 0 0% 7.8%;
+  /* ── Grounds ── */
+  --background: 171.4 14.9% 90.8%; /* the wall */
+  --surface: 160 23.1% 97.5%; /* content sheet */
+  --shelf: 168 17.2% 94.3%; /* module rail, fixed strips */
+  --bubble: 0 0% 100%; /* other people's messages */
+  --well: 175.4 25.5% 10% / 0.043; /* recessed tracks, search capsule */
 
-  --card: 0 0% 100%;
-  --card-foreground: 0 0% 7.8%;
+  /* ── Frost ── */
+  --frost: 160 23.1% 97.5% / 0.878;
+  --frost-strong: 160 23.1% 97.5% / 0.922;
+  --frost-line: 0 0% 100% / 0.702;
 
-  --popover: 0 0% 100%;
-  --popover-foreground: 0 0% 7.8%;
+  /* ── Lines and states ── */
+  --hairline: 175.4 25.5% 10% / 0.11;
+  --input: 172.5 6.6% 47.8%;
+  --active: 0 0% 100%;
+  --hover: 0 0% 100% / 0.549;
 
-  --primary: 222 55% 42%;
+  /* ── Text ── */
+  --foreground: 175.4 25.5% 10%;
+  --muted-foreground: 172.9 10.2% 32.7%;
+  --faint-foreground: 172 7.6% 38.6%;
+
+  /* ── Петроль ── */
+  --primary: 175.3 77.4% 26.1%;
   --primary-foreground: 0 0% 100%;
-  --self-block: 222 55% 35%;
+  /* primary mixed 88% with foreground: solid button hover */
+  --primary-hover: 175.4 74.2% 24.3%;
+  --primary-text: 175.5 78.2% 23.3%;
+  --primary-soft: 175.3 77.4% 26.1% / 0.102;
+  --self-block: 175.3 77.4% 26.1%;
   --self-block-foreground: 0 0% 100%;
-  --self-block-border: 222 55% 50%;
-  /* Links inside other people's chat messages (on --card) */
-  --chat-link: 222 55% 42%;
+  --self-block-muted: 0 0% 100% / 0.902;
+  /* Reply quote inside your own bubble: a darker well on the teal */
+  --self-block-quote: 0 0% 0% / 0.18;
 
-  --secondary: 253.8 20% 25.5%;
-  --secondary-foreground: 0 0% 100%;
+  /* ── Апельсин ── */
+  --signal: 26 85.7% 58.8%;
+  --signal-foreground: 25.2 100% 6.1%;
+  --signal-text: 25.2 93.1% 34.1%;
+  --signal-soft: 26 85.7% 58.8% / 0.149;
 
-  --muted: 229.4 100% 94%;
-  --muted-foreground: 253.8 20% 30%;
-
-  --accent: 228 100% 92%;
-  --accent-foreground: 0 0% 7.8%;
-
-  --destructive: 349.9 82.7% 52.4%;
-  --destructive-foreground: 0 0% 100%;
-
-  --success: 150.8 93.3% 41%;
+  /* ── Status ── */
+  --success: 148.7 72.3% 25.5%;
   --success-foreground: 0 0% 100%;
+  --destructive: 351.7 64.4% 44.1%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-soft: 351.7 64.4% 44.1% / 0.09;
 
-  --warning: 25.4 75.8% 62.7%;
-  --warning-foreground: 0 0% 7.8%;
+  /* ── Spices: identity only (space avatars, people) ── */
+  --spice-indigo: 233.5 40.8% 49%;
+  --spice-saffron: 37.7 83.6% 42.9%;
+  --spice-paprika: 10.5 61.4% 43.7%;
+  --spice-cardamom: 156 44.4% 33.1%;
+  --spice-sumac: 338.6 46% 37.1%;
+  --spice-clay: 27.5 27.2% 42.5%;
+  --spice-ink: 30 82.6% 9%;
+  /* saffron mixed 70% with spice-ink: saffron as text (author names, person initials) */
+  --spice-saffron-text: 37.1 83.2% 32.7%;
 
-  --info: 222 55% 42%;
-  --info-foreground: 0 0% 100%;
+  /* ── Scrims ── */
+  --overlay: 180 33.3% 5.9% / 0.349;
+  --scrim-media: 180 37.5% 3.1% / 0.941;
 
-  --border: 229.5 100% 86%;
-  --input: 229.5 100% 86%;
-  --ring: 222 55% 42%;
+  /* ── Shadows: neutral only ── */
+  --shadow-sheet: 0 1px 0 hsl(175.4 25.5% 10% / 0.031), 0 22px 50px -30px hsl(175.4 25.5% 10% / 0.4);
+  --shadow-float: 0 8px 22px -12px hsl(175.4 25.5% 10% / 0.349);
+  --shadow-overlay: 0 24px 50px -20px hsl(175.4 25.5% 10% / 0.451);
+  --shadow-button: inset 0 1px 0 hsl(0 0% 100% / 0.2), 0 1px 2px hsl(174.4 61.5% 10.2% / 0.278);
+  /* selected row on the wall */
+  --shadow-tile: 0 1px 2px hsl(var(--hairline));
 
-  --shell-surface: 0 0% 98.5%;
-  --shell-border: 229.5 100% 86%;
+  /* ── Blur ── */
+  --frost-blur: blur(22px) saturate(1.7);
 
-  --panel-surface: 0 0% 100% / 0.96;
-  --panel-surface-muted: 0 0% 95% / 0.3;
-  --panel-surface-strong: 0 0% 96% / 0.7;
-  --panel-border: 222 45% 80% / 0.35;
-  --panel-border-strong: 222 45% 70% / 0.45;
-  --panel-overlay: 222 55% 12% / 0.45;
-  --panel-backdrop-soft: blur(8px) saturate(1.18) brightness(1.05) contrast(1.02);
-  --panel-backdrop-strong: blur(14px) saturate(1.22) brightness(1.03) contrast(1.04);
-  --panel-backdrop-overlay: blur(14px) saturate(1.15) brightness(0.98);
+  /* ── Spacing ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  /* ── Radius ── */
+  --radius-sheet: 24px;
+  --radius-float: 18px;
+  --radius-tile: 14px;
+  --radius-row: 10px;
+  --radius-bubble: 18px;
+  --radius-tail: 6px;
+  --radius-capsule: 9999px;
+  --radius-space: 28%;
+
+  /* ── Sizes ── */
+  /* Desktop space list: grows with the window, 296px up to 360px */
+  --space-list: clamp(296px, 16vw, 360px);
+  --module-rail: 84px;
+  --sheet-header: 66px;
+  /* Desktop chat: one centred reading column, 880px of content plus 28px gutters. Bubbles, the
+     jump button and the composer share its edges, so the thread doesn't stretch on wide screens. */
+  --thread-width: 936px;
+  --control: 36px;
+  --control-touch: 44px;
+
+  /* ── Motion ── */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 240ms;
+
+  /* ── Type ── */
+  --font-sans: "Onest Variable", "Onest", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* ── Layout ── */
+  --right-sidebar-width: 40rem;
+  --left-sidebar-width: var(--space-list);
+
+  /*
+   * ── Compatibility aliases ──
+   * Screens not yet moved to Frost still use the shadcn/ShellPanel names. They resolve to Frost
+   * values here; new code uses the Frost names above.
+   */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--shelf);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--shelf);
+  --accent: var(--well);
+  --accent-foreground: var(--foreground);
+  --border: var(--hairline);
+  --ring: var(--primary-text);
+  --warning: var(--signal);
+  --warning-foreground: var(--signal-foreground);
+  --info: var(--primary);
+  --info-foreground: var(--primary-foreground);
+  --self-block-border: var(--self-block);
+  --chat-link: var(--primary-text);
+  --shell-surface: var(--shelf);
+  --shell-border: var(--hairline);
+  --panel-surface: var(--surface);
+  --panel-surface-muted: var(--frost);
+  --panel-surface-strong: var(--frost-strong);
+  --panel-border: var(--hairline);
+  --panel-border-strong: var(--frost-line);
+  --panel-overlay: var(--overlay);
   --panel-disabled-opacity: 0.5;
-  --app-gradient: radial-gradient(900px circle at 15% -10%, hsl(222 55% 42% / 0.55), transparent 60%),
-    radial-gradient(900px circle at 90% 0%, hsl(253.8 20% 25.5% / 0.35), transparent 55%),
-    linear-gradient(135deg, hsl(0 0% 100%) 0%, hsl(229.4 100% 91%) 55%, hsl(228 100% 88%) 100%);
-  --particles-pattern: radial-gradient(circle, hsla(222, 55%, 42%, 0.28) 1px, transparent 1.6px);
+  --radius: var(--radius-float);
+  --space-avatar-radius: var(--radius-space);
+
   /* Landing page only: accent text/borders, ambient glows and the cursor spotlight */
+  --particles-pattern: radial-gradient(circle, hsl(var(--primary) / 0.28) 1px, transparent 1.6px);
   --landing-accent-gradient: linear-gradient(110deg, hsl(222 70% 45%) 0%, hsl(252 65% 58%) 35%, hsl(196 85% 45%) 65%, hsl(222 70% 45%) 100%);
   --landing-glow: radial-gradient(circle, hsl(222 80% 55% / 0.4), transparent 65%);
   --landing-glow-secondary: radial-gradient(circle, hsl(258 70% 62% / 0.3), transparent 65%);
@@ -76,97 +173,69 @@
   --landing-bear-dark: 20 35% 14%;
   --landing-bear-blush: 350 85% 72% / 0.55;
   --landing-bear-shine: 0 0% 100%;
-  --radius: 1.375rem;
-
-  /* Sidebar width tokens */
-  --right-sidebar-width: 40rem;
-  /* Proportional so space avatars keep the same squircle shape at every size */
-  --space-avatar-radius: 14%;
-  --left-sidebar-width: 20rem;
 }
 
 .dark {
-  --background: 225 22.2% 7.1%;
-  --foreground: 228 100% 98%;
+  --background: 180 24.1% 5.7%;
+  --surface: 180 18.2% 8.6%;
+  --shelf: 180 21.1% 7.5%;
+  --bubble: 180 13.4% 13.1%;
+  --well: 173.3 22% 92% / 0.059;
 
-  --card: 228 29.4% 10%;
-  --card-foreground: 228 100% 98%;
+  --frost: 180 18.2% 8.6% / 0.878;
+  --frost-strong: 180 18.2% 8.6% / 0.922;
+  --frost-line: 173.3 22% 92% / 0.078;
 
-  --popover: 228 29.4% 10%;
-  --popover-foreground: 228 100% 98%;
+  --hairline: 173.3 22% 92% / 0.102;
+  --input: 172.5 7.8% 40%;
+  --active: 173.3 22% 92% / 0.09;
+  --hover: 173.3 22% 92% / 0.051;
 
-  --primary: 222 55% 42%;
-  --primary-foreground: 0 0% 100%;
-  --self-block: 222 55% 33%;
+  --foreground: 173.3 22% 92%;
+  --muted-foreground: 172.5 9.5% 67.1%;
+  --faint-foreground: 172.5 6.8% 54.1%;
+
+  --primary: 172.9 61.3% 43.5%;
+  --primary-foreground: 173.6 77.8% 7.1%;
+  --primary-hover: 173.1 48.2% 49.2%;
+  --primary-text: 172.3 57.1% 59.8%;
+  --primary-soft: 172.9 61.3% 43.5% / 0.141;
+  --self-block: 175.1 72.1% 26.7%;
   --self-block-foreground: 0 0% 100%;
-  --self-block-border: 222 55% 46%;
-  --chat-link: 222 80% 72%;
+  --self-block-muted: 0 0% 100% / 0.902;
+  /* Reply quote inside your own bubble: a darker well on the teal */
+  --self-block-quote: 0 0% 0% / 0.18;
 
-  --secondary: 253.8 20% 25.5%;
-  --secondary-foreground: 0 0% 100%;
+  --signal: 27 86% 63.5%;
+  --signal-foreground: 25.2 100% 6.1%;
+  --signal-text: 27.8 88.2% 70.2%;
+  --signal-soft: 27 86% 63.5% / 0.149;
 
-  --muted: 224.3 29.9% 15.1%;
-  --muted-foreground: 223.4 24.8% 77.1%;
+  --success: 146.4 53.6% 54.3%;
+  --success-foreground: 173.6 77.8% 7.1%;
+  --destructive: 6.8 81.6% 68%;
+  --destructive-foreground: 348.6 67.7% 6.1%;
+  --destructive-soft: 6.8 81.6% 68% / 0.122;
 
-  --accent: 226.2 28.9% 17.6%;
-  --accent-foreground: 228 100% 98%;
+  --overlay: 0 0% 0% / 0.6;
+  --scrim-media: 180 37.5% 3.1% / 0.941;
 
-  --destructive: 349.9 82.7% 52.4%;
-  --destructive-foreground: 0 0% 100%;
+  --shadow-sheet: 0 22px 50px -24px hsl(0 0% 0% / 0.902);
+  --shadow-float: 0 8px 22px -10px hsl(0 0% 0% / 0.8);
+  --shadow-overlay: 0 24px 50px -16px hsl(0 0% 0% / 0.902);
+  --shadow-button: inset 0 1px 0 hsl(0 0% 100% / 0.161), 0 1px 2px hsl(0 0% 0% / 0.4);
 
-  --success: 150.8 93.3% 41%;
-  --success-foreground: 155.5 61.1% 7.1%;
-
-  --warning: 25.4 75.8% 62.7%;
-  --warning-foreground: 22.2 45.8% 11.6%;
-
-  --info: 222 55% 48%;
-  --info-foreground: 0 0% 100%;
-
-  --border: 225 24.6% 22.4%;
-  --input: 225 24.6% 22.4%;
-  --ring: 222 55% 48%;
-
-  --shell-surface: 228 29.4% 11.5%;
-  --shell-border: 225 24.6% 22.4%;
-
-  --panel-surface: 228 29.4% 10% / 0.94;
-  --panel-surface-muted: 228 29.4% 11.5% / 0.4;
-  --panel-surface-strong: 228 29.4% 11.5% / 0.72;
-  --panel-border: 223.9 30% 40% / 0.3;
-  --panel-border-strong: 223.9 30% 55% / 0.45;
-  --panel-overlay: 223.9 40% 4% / 0.6;
-  --panel-backdrop-soft: blur(10px) saturate(1.08) brightness(0.97) contrast(1.03);
-  --panel-backdrop-strong: blur(14px) saturate(1.12) brightness(0.94) contrast(1.05);
-  --panel-backdrop-overlay: blur(16px) saturate(1.08) brightness(0.9);
-  --panel-disabled-opacity: 0.5;
-
-  --app-gradient: radial-gradient(900px circle at 15% -10%, hsl(222 55% 42% / 0.55), transparent 60%),
-    radial-gradient(900px circle at 90% 0%, hsl(253.8 20% 25.5% / 0.45), transparent 55%),
-    linear-gradient(135deg, hsl(225 22.2% 10%) 0%, hsl(228 29.4% 14%) 55%, hsl(224.3 29.9% 20%) 100%);
-  --particles-pattern: radial-gradient(circle, hsla(222, 55%, 42%, 0.32) 1px, transparent 1.6px);
+  --particles-pattern: radial-gradient(circle, hsl(var(--primary) / 0.32) 1px, transparent 1.6px);
   --landing-accent-gradient: linear-gradient(110deg, hsl(222 95% 72%) 0%, hsl(258 90% 78%) 35%, hsl(190 90% 66%) 65%, hsl(222 95% 72%) 100%);
   --landing-glow: radial-gradient(circle, hsl(222 85% 55% / 0.45), transparent 65%);
   --landing-glow-secondary: radial-gradient(circle, hsl(262 75% 60% / 0.35), transparent 65%);
   --landing-spotlight-color: 222 90% 65% / 0.14;
-  --landing-gold: 44 100% 55%;
-  --landing-gold-light: 50 100% 88%;
-  --landing-gold-deep: 34 90% 40%;
-  --landing-gold-foreground: 30 70% 12%;
   --landing-gold-glow: 44 100% 52% / 0.4;
 }
 
-/* Touch devices: lighter blur profiles keep scrolling smooth on phones */
+/* Coarse pointers: a cheaper blur keeps scrolling smooth */
 @media (pointer: coarse) {
   :root {
-    --panel-backdrop-soft: blur(6px) saturate(1.12) brightness(1.04);
-    --panel-backdrop-strong: blur(10px) saturate(1.16) brightness(1.03);
-    --panel-backdrop-overlay: blur(10px) saturate(1.1) brightness(0.98);
-  }
-
-  .dark {
-    --panel-backdrop-soft: blur(6px) saturate(1.06) brightness(0.97);
-    --panel-backdrop-strong: blur(10px) saturate(1.08) brightness(0.94);
-    --panel-backdrop-overlay: blur(10px) saturate(1.06) brightness(0.9);
+    --frost-blur: blur(16px) saturate(1.5);
   }
 }

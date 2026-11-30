@@ -18,7 +18,7 @@ let autoOpenedThisSession = false;
 function Benefit({ icon: Icon, children }: { icon: ComponentType<{ className?: string }>; children: ReactNode }) {
   return (
     <li className="flex items-center gap-3 text-sm">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-row bg-primary-soft text-primary-text">
         <Icon className="h-4 w-4" />
       </span>
       {children}
@@ -29,7 +29,7 @@ function Benefit({ icon: Icon, children }: { icon: ComponentType<{ className?: s
 function IosStep({ index, children }: { index: number; children: ReactNode }) {
   return (
     <li className="flex items-center gap-3 text-sm">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-well font-mono text-xs font-semibold">
         {index}
       </span>
       <span className="min-w-0">{children}</span>
@@ -37,7 +37,7 @@ function IosStep({ index, children }: { index: number; children: ReactNode }) {
   );
 }
 
-const inlineIconClass = "mx-1 inline h-4 w-4 -translate-y-px align-middle text-primary";
+const inlineIconClass = "mx-1 inline h-4 w-4 -translate-y-px align-middle text-primary-text";
 
 /**
  * "Установить Bazar" bottom sheet (phones only).
@@ -75,15 +75,15 @@ export function InstallAppSheet() {
     <Sheet open={sheetOpen} onOpenChange={handleOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto flex max-h-[90dvh] max-w-lg flex-col gap-5 overflow-y-auto rounded-t-lg px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:mb-6 sm:rounded-lg sm:border"
+        className="mx-auto flex max-h-[90dvh] max-w-lg flex-col gap-5 overflow-y-auto rounded-t-sheet px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 sm:mb-6 sm:rounded-sheet"
       >
-        <div className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" aria-hidden />
+        <div className="mx-auto h-[5px] w-[38px] shrink-0 rounded-full bg-faint-foreground/50" aria-hidden />
 
         <div className="flex items-center gap-4">
           <img
             src="/icons/icon-192.png"
             alt=""
-            className="h-16 w-16 shrink-0 rounded-[var(--space-avatar-radius)] border border-[hsl(var(--panel-border-strong))]"
+            className="h-16 w-16 shrink-0 rounded-space border border-hairline"
           />
           <div className="min-w-0 space-y-1">
             <SheetTitle className="text-xl">Установите Bazar Space</SheetTitle>
@@ -99,17 +99,17 @@ export function InstallAppSheet() {
 
         {platform === "prompt" ? (
           <div className="flex flex-col gap-2">
-            <Button size="lg" className="h-12 gap-2 rounded-full" onClick={handleInstall}>
+            <Button size="lg" onClick={handleInstall}>
               <Download className="h-4 w-4" />
               Установить
             </Button>
-            <Button variant="ghost" size="lg" className="h-12 rounded-full" onClick={() => handleOpenChange(false)}>
+            <Button variant="ghost" size="lg" onClick={() => handleOpenChange(false)}>
               Не сейчас
             </Button>
           </div>
         ) : (
           <>
-            <ol className="surface-panel space-y-3 rounded-lg p-4" aria-label="Как установить на iPhone">
+            <ol className="space-y-3 rounded-float bg-well p-4" aria-label="Как установить на iPhone">
               <IosStep index={1}>
                 Нажмите
                 <Share className={inlineIconClass} aria-label="«Поделиться»" />
@@ -122,7 +122,7 @@ export function InstallAppSheet() {
               </IosStep>
               <IosStep index={3}>Нажмите «Добавить» в правом верхнем углу</IosStep>
             </ol>
-            <Button variant="outline" size="lg" className="h-12 rounded-full" onClick={() => handleOpenChange(false)}>
+            <Button variant="secondary" size="lg" onClick={() => handleOpenChange(false)}>
               Понятно
             </Button>
           </>

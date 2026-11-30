@@ -257,8 +257,11 @@ export const MessageList = ({
 
   if (messages.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-24 text-center text-sm text-muted-foreground">
-        Пока нет сообщений. Начните разговор!
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-[calc(var(--tray-h,80px)+12px)] pt-[var(--phone-top,0px)] text-center md:pb-24 md:pt-sheet-header">
+        <div className="grid justify-items-center gap-1">
+          <p className="text-heading">Пока нет сообщений</p>
+          <p className="text-[13.5px] font-medium text-muted-foreground">Напишите первое — его увидят все участники спейса.</p>
+        </div>
       </div>
     );
   }
@@ -278,13 +281,15 @@ export const MessageList = ({
         onTouchCancel={() => {
           touchActiveRef.current = false;
         }}
-        className="message-fade-mask relative z-0 -mt-14 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain [overflow-anchor:none] md:-mt-16"
+        // Desktop: the thread fills the sheet and scrolls under its frosted header and the composer
+        className="message-fade-mask max-md:phone-top-fade relative z-0 flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain [overflow-anchor:none]"
       >
         <div
           className={cn(
-            "mx-auto flex w-full max-w-4xl flex-col px-3 pt-14 sm:px-6 md:pt-16",
-            // Room for the floating composer (taller while a reply/edit banner shows)
-            hasComposerBanner ? "pb-36 md:pb-40" : "pb-20 md:pb-24"
+            "mx-auto flex w-full max-w-4xl flex-col px-2.5 pb-[calc(var(--tray-h,80px)+12px)] pt-[var(--phone-top,56px)] sm:px-6 md:max-w-[var(--thread-width)] md:px-7 md:pt-[calc(var(--sheet-header)+16px)]",
+            // Phones: room for the tray (its measured height, banner included). Desktop: the floating
+            // composer, taller while a reply/edit banner shows
+            hasComposerBanner ? "md:pb-[150px]" : "md:pb-[92px]"
           )}
         >
           <div ref={topSentinelRef} aria-hidden />
@@ -292,17 +297,18 @@ export const MessageList = ({
             {isFetchingNextPage || hasPendingPages ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-label="Загрузка старых сообщений" />
             ) : !hasNextPage ? (
-              <span className="text-xs">Начало переписки</span>
+              <span className="text-meta text-faint-foreground">Начало переписки</span>
             ) : null}
           </div>
 
           {dayGroups.map((group) => (
-            <section key={group.key} className="flex flex-col gap-2 pb-2" aria-label={group.label}>
-              {/* Sticky day badge: sits under the tab pill while its day is on screen */}
-              <div className="pointer-events-none sticky top-14 z-10 flex justify-center py-1.5 md:top-16">
-                <span className="surface-panel rounded-full px-3 py-1 text-xs font-medium text-muted-foreground">
-                  {group.label}
-                </span>
+            <section key={group.key} className="flex flex-col gap-0.5 pb-2" aria-label={group.label}>
+              {/* Day separator. Phones: sticky under the floating header, so it needs a solid ground */}
+              <div
+                role="separator"
+                className="pointer-events-none mb-3 mt-2 self-center rounded-capsule bg-well px-3 py-[5px] text-[11.5px] font-semibold leading-none text-muted-foreground max-md:sticky max-md:top-[calc(var(--phone-top,56px)-4px)] max-md:z-10 max-md:border max-md:border-hairline max-md:bg-surface"
+              >
+                {group.label}
               </div>
               {group.items.map(({ message, showAvatar, showAuthorName }) => (
                 <MessageItem
@@ -331,10 +337,11 @@ export const MessageList = ({
       <div
         className={cn(
           "pointer-events-none absolute inset-x-0 z-30",
-          hasComposerBanner ? "bottom-40 md:bottom-44" : "bottom-24 md:bottom-28"
+          "bottom-[calc(var(--tray-h,80px)+12px)]",
+          hasComposerBanner ? "md:bottom-[146px]" : "md:bottom-[88px]"
         )}
       >
-        <div className="mx-auto flex w-full max-w-4xl justify-end px-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-4xl justify-end px-3 sm:px-6 md:max-w-[var(--thread-width)] md:px-7">
           <AnimatePresence>
             {showJumpButton || unreadCount > 0 ? (
               <motion.div
@@ -351,14 +358,14 @@ export const MessageList = ({
                   size="icon"
                   onClick={() => scrollToBottom("smooth")}
                   aria-label={unreadCount > 0 ? `К новым сообщениям: ${unreadCount}` : "Прокрутить вниз"}
-                  className="surface-panel-muted h-11 w-11 rounded-full text-foreground"
+                  className="surface-frost h-control-touch w-control-touch rounded-capsule text-foreground shadow-float hover:bg-frost-strong"
                 >
                   <ChevronDown className="h-5 w-5" />
                 </Button>
                 {unreadCount > 0 ? (
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute -right-1 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold leading-none text-primary-foreground"
+                    className="pointer-events-none absolute -right-[3px] -top-[3px] grid h-[17px] min-w-[17px] place-items-center rounded-capsule bg-signal px-1 font-mono text-[9.5px] font-semibold leading-none tabular-nums text-signal-foreground"
                   >
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>

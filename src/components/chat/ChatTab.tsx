@@ -3,19 +3,24 @@ import {useCreateChat, useGetChatBySpace} from "@/hooks/useChat";
 import {useCreateMessage, useEditMessage} from "@/hooks/useChatMessages";
 import {MessageList} from "./MessageList";
 import {ChatInput} from "./ChatInput";
-import {MessageSquarePlus} from "lucide-react";
+import {AlertCircle, MessageSquarePlus} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {ChatTabSkeleton} from "./ChatTabSkeleton";
 import {useCallback, useState} from "react";
+import {createPortal} from "react-dom";
 import {MessageResponse} from "@/types/chat";
 import { notify } from "@/lib/notifications";
 
 interface ChatTabProps {
     spaceId: number;
     canWrite?: boolean;
+    /** Composer placeholder, «Сообщение в «Дизайн-продукт»» */
+    placeholder?: string;
+    /** Phones: the tray element the composer renders into (instead of floating over the list) */
+    composerTarget?: HTMLElement | null;
 }
 
-export function ChatTab({spaceId, canWrite = true}: ChatTabProps) {
+export function ChatTab({spaceId, canWrite = true, placeholder, composerTarget}: ChatTabProps) {
     const {data: chat, isLoading: isLoadingChat, isError, error} = useGetChatBySpace(spaceId);
     const createChatMutation = useCreateChat();
     const createMessageMutation = useCreateMessage();
@@ -80,11 +85,16 @@ export function ChatTab({spaceId, canWrite = true}: ChatTabProps) {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         if (status !== 404) {
             return (
-                <div className="rounded-lg border border-destructive bg-[hsl(var(--panel-surface-muted))] p-6 text-destructive">
-                    <h3 className="text-lg font-semibold">Ошибка загрузки чата</h3>
-                    <p className="text-sm text-muted-foreground">
-                        Не удалось загрузить чат. Пожалуйста, попробуйте позже.
-                    </p>
+                <div className="grid h-full place-items-center p-6">
+                    <div className="grid justify-items-center gap-2.5 text-center">
+                        <span className="grid h-[52px] w-[52px] place-items-center rounded-[18px] bg-destructive-soft text-destructive">
+                            <AlertCircle className="h-[22px] w-[22px]"/>
+                        </span>
+                        <h3 className="text-heading">Не удалось загрузить чат</h3>
+                        <p className="max-w-[34ch] text-[13.5px] font-medium leading-[19px] text-muted-foreground">
+                            Попробуйте обновить страницу чуть позже.
+                        </p>
+                    </div>
                 </div>
             );
         }
@@ -92,23 +102,36 @@ export function ChatTab({spaceId, canWrite = true}: ChatTabProps) {
 
     if (!chat) {
         return (
-            <div className="flex h-full min-h-[400px] flex-col items-center justify-center gap-4 px-4 text-center">
-                <div
-                    className="surface-panel-muted p-4 rounded-full">
-                    <MessageSquarePlus className="h-8 w-8 text-muted-foreground"/>
-                </div>
-                <div>
-                    <h3 className="text-lg font-medium">Чат не найден</h3>
-                    <p className="text-sm text-muted-foreground max-w-xs">
-                        Начните новый разговор в этом спейса.
+            <div className="grid h-full min-h-[400px] place-items-center px-6 text-center">
+                <div className="grid justify-items-center gap-2.5">
+                    <span className="grid h-[52px] w-[52px] place-items-center rounded-[18px] bg-primary-soft text-primary-text">
+                        <MessageSquarePlus className="h-[22px] w-[22px]"/>
+                    </span>
+                    <h3 className="text-heading">В этом спейсе ещё нет чата</h3>
+                    <p className="max-w-[34ch] text-[13.5px] font-medium leading-[19px] text-muted-foreground">
+                        Создайте его, чтобы участники могли переписываться.
                     </p>
+                    {canWrite ? (
+                        <Button onClick={handleCreateChat} disabled={createChatMutation.isPending} className="mt-1.5">
+                            Создать чат
+                        </Button>
+                    ) : null}
                 </div>
-                <Button onClick={handleCreateChat} disabled={createChatMutation.isPending}>
-                    Создать чат
-                </Button>
             </div>
         );
     }
+
+    const composerProps = {
+        onSendMessage: handleSendMessage,
+        onEditMessage: handleEditMessageSubmit,
+        isLoading: createMessageMutation.isPending || editMessageMutation.isPending,
+        replyToMessage,
+        editingMessage,
+        onCancelReply: handleCancelReply,
+        onCancelEdit: handleCancelEdit,
+        readOnly: !canWrite,
+        placeholder,
+    };
 
     return (
         <div className="relative flex h-full min-h-0 flex-col bg-transparent">
@@ -121,22 +144,23 @@ export function ChatTab({spaceId, canWrite = true}: ChatTabProps) {
                 scrollToBottomKey={scrollToBottomKey}
             />
 
-            {/* Composer floats over the list (frosted); clears the home indicator on phones */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 md:bottom-6">
-                <div className="mx-auto w-full max-w-4xl px-3 md:px-6">
+            {composerTarget
+                ? createPortal(
                     <ChatInput
-                        className="pointer-events-auto w-full"
-                        onSendMessage={handleSendMessage}
-                        onEditMessage={handleEditMessageSubmit}
-                        isLoading={createMessageMutation.isPending || editMessageMutation.isPending}
-                        replyToMessage={replyToMessage}
-                        editingMessage={editingMessage}
-                        onCancelReply={handleCancelReply}
-                        onCancelEdit={handleCancelEdit}
-                        readOnly={!canWrite}
-                    />
-                </div>
-            </div>
+                        className="w-full"
+                        variant="tray"
+                        {...composerProps}
+                    />,
+                    composerTarget
+                )
+                : (
+                    // Composer floats over the list (frosted)
+                    <div className="pointer-events-none absolute inset-x-0 bottom-[18px] z-30">
+                        <div className="mx-auto w-[min(calc(var(--thread-width)-56px),calc(100%-48px))]">
+                            <ChatInput className="pointer-events-auto w-full" {...composerProps} />
+                        </div>
+                    </div>
+                )}
         </div>
     );
 }
