@@ -16,9 +16,10 @@ Build order: lint → typecheck (part of build) → build. No test suite exists.
 - **Entry:** `../src/main.tsx` — initializes theme (before render to avoid flicker), mounts `<App />`
 - **Routing:** `../src/App.tsx` — React Router v6, nested: `RootLayout` (auth gate) → `GuestLayout` (unauthenticated) / `AppLayout` (authenticated)
 - **Data layer:** TanStack React Query (`../src/lib/react-query.ts`) — `staleTime: 5min`, `retry: 1`, `refetchOnWindowFocus: false`
-- **API clients:** `../src/lib/axios.ts` — 6 axios instances (space/persona/chat/storage/auth/gateway). All auto-inject `Bearer` token from `localStorage.access_token` + CSRF (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). 403s trigger a toast. Never create new clients.
+- **API clients:** `../src/lib/axios.ts` — axios instances per service (space/persona/chat/storage/authorization/notification). All auto-inject `Bearer` token from `localStorage.access_token` + CSRF (`XSRF-TOKEN` cookie → `X-XSRF-TOKEN` header). 403s trigger a toast. Never create new clients.
 - **Local state:** Zustand stores in `../src/store` — `userStore`, `themeStore` (persisted as `theme-storage`)
 - **WebSocket:** `../src/hooks/useChatWebSocket.ts` — STOMP over `/ws`, subscribes `/topic/chat/{chatId}`, mutates React Query cache on CREATED/DELETED/EDITED events. Dev-only: `window.simulateWSEvent()` + `window.__testQueryClient` for console testing.
+- **Web Push:** `../src/services/pushService.ts` + `../public/sw.js`, against bazar-notification (`/v1/vapid-public-key`, `/v1/push-targets`). Permission is asked only from a click: the device switch in «Мой аккаунт», the phone home card or the popup after sign-in. Each launch with a session re-sends the subscription if the endpoint/user changed or a day passed (IndexedDB `bazar-push`); a 401 launch, sign-out and «Выключить» drop it. The SW skips `chat-{spaceId}` pushes when that chat is on screen in a visible tab (it asks the tab via `postMessage`; the space page reports it with `setOpenChat`), except on WebKit, which always shows them.
 - **Auth:** OAuth2/Keycloak via `/oauth2/authorization/keycloak` (local: `/oauth2/authorization/keycloak`). Logout POSTs to `/logout` (dev) or `/api/logout`.
 
 ## Cache key conventions
@@ -29,6 +30,7 @@ Build order: lint → typecheck (part of build) → build. No test suite exists.
 ['user', 'iam']                      // current user profile
 ['roles', spaceId]                   // roles
 ['chat', chatId, 'messages']         // chat messages (infinite query, pages)
+['push-preferences']                 // per-space notification levels (bazar-notification)
 ```
 
 Prefer `setQueryData` for mutations, `invalidateQueries` only when necessary.
@@ -46,7 +48,7 @@ Prefer `setQueryData` for mutations, `invalidateQueries` only when necessary.
 
 In dev mode, these prefixes route to `VITE_API_TARGET` (default `http://localhost:8080`) except `/bazar-*` which route to `http://localhost:8080` (json-server):
 - `/api` → `VITE_API_TARGET`
-- `/bazar-space`, `/bazar-persona`, `/bazar-chat`, `/bazar-storage`, `/bazar-authorization` → `http://localhost:8080` (json-server mock)
+- `/bazar-space`, `/bazar-persona`, `/bazar-chat`, `/bazar-storage`, `/bazar-authorization`, `/bazar-notification` → `http://localhost:8080` (json-server mock)
 - `/ws` → `VITE_API_TARGET` (WebSocket)
 - `/logout`, `/oauth` → `VITE_API_TARGET`
 

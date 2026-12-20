@@ -1,60 +1,37 @@
-"use client"
-
-import * as React from 'react';
 import { useEffect } from 'react';
-import { pushService } from '@/services/pushService';
-import { UserDtoResponseV2 } from '@/types/api';
-import { useToast } from './use-toast';
-import { ToastAction } from '@/components/ui/toast';
+import { useNavigate } from 'react-router-dom';
+import {
+  dropPushWithoutSession,
+  registerServiceWorker,
+  setPushNavigator,
+  syncPushOnLaunch,
+} from '@/services/pushService';
 
-export const useWebPush = (user: UserDtoResponseV2 | null | undefined) => {
-  const { toast } = useToast();
+/**
+ * Push housekeeping for every launch (RootLayout). Never asks for permission:
+ * that only happens from a click (the account switch, the home card, the sign-in popup).
+ *
+ * @param userId the signed-in user, once known
+ * @param signedOut the session check came back 401
+ */
+export const useWebPush = (userId: string | undefined, signedOut: boolean) => {
+  const navigate = useNavigate();
 
   useEffect(() => {
-    void pushService.registerServiceWorker();
+    void registerServiceWorker();
   }, []);
 
+  // Notification clicks route inside the open app instead of reloading it
   useEffect(() => {
-    if (!user) {
-      return;
-    }
+    setPushNavigator((url) => navigate(url));
+    return () => setPushNavigator(null);
+  }, [navigate]);
 
-    (async () => {
-      // Try to subscribe normally
-      const sub = await pushService.subscribe();
-      if (sub) return;
+  useEffect(() => {
+    if (userId) void syncPushOnLaunch(userId);
+  }, [userId]);
 
-      // If subscription failed, check permission
-      try {
-        const permission = Notification.permission;
-        if (permission === 'denied') {
-          // Show toast with action to retry requestPermission
-          toast({
-            title: 'Уведомления отключены',
-            description: 'Чтобы получать push-уведомления, разрешите уведомления для этого сайта.',
-            action: React.createElement(ToastAction, {
-              altText: 'Повторно запросить разрешение',
-              onClick: async () => {
-                try {
-                  const p = await Notification.requestPermission();
-                  console.info('[WebPush] Manual requestPermission result', p);
-                  if (p === 'granted') {
-                    await pushService.subscribe();
-                  } else {
-                    // если по-прежнему denied — выводим подсказку
-                    console.info('[WebPush] Permission not granted after manual request:', p);
-                  }
-                } catch (err) {
-                  console.warn('[WebPush] requestPermission threw', err);
-                }
-              }
-            }, 'Повторить') as unknown as React.ReactElement,
-          });
-        }
-      } catch (e) {
-        // ignore
-      }
-    })();
-
-  }, [user?.id]);
+  useEffect(() => {
+    if (signedOut) void dropPushWithoutSession();
+  }, [signedOut]);
 };

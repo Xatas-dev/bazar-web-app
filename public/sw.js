@@ -1,165 +1,281 @@
-const buildTargetUrl = (spaceId, messageId) => {
-  const path = `/spaces/${spaceId}`;
-  const url = new URL(path, self.location.origin);
-  if (typeof messageId !== 'undefined' && messageId !== null) {
-    url.searchParams.set('messageId', String(messageId));
+/* Bazar service worker: Web Push from bazar-notification (RFC «Сервис уведомлений», 5.5) and app updates. */
+
+const FALLBACK_URL = '/spaces';
+const DEFAULT_API_BASE = '/api/bazar-notification';
+const ICON = '/icons/icon-192.png';
+/** How long to wait for an open tab to answer before deciding by its URL */
+const CLIENT_REPLY_TIMEOUT_MS = 500;
+
+// ── IndexedDB: the last sync with the server (same names as src/lib/push-db.ts) ──
+
+const DB_NAME = 'bazar-push';
+const STORE = 'kv';
+const SYNC_KEY = 'sync';
+
+const openDb = () =>
+  new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+const idb = async (mode, action) => {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const request = action(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
   }
-  url.searchParams.set('tab', 'chat');
-  return url.toString();
 };
 
-const getInitials = (firstName, lastName) => {
-  const first = (firstName || '').trim();
-  const last = (lastName || '').trim();
-  const initials = `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
-  return initials.length === 2 ? initials : '??';
+const readSync = () => idb('readonly', (store) => store.get(SYNC_KEY)).catch(() => null);
+const writeSync = (record) => idb('readwrite', (store) => store.put(record, SYNC_KEY)).catch(() => undefined);
+
+// ── Helpers ──
+
+/**
+ * WebKit (Safari on macOS, every browser on iOS) revokes the subscription after three pushes
+ * without a shown notification, so there a notification is always shown.
+ */
+const isWebKit = (() => {
+  const ua = self.navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Android|FxiOS/.test(ua));
+})();
+
+/** Same-origin URL from the payload, or the space list */
+const safeUrl = (value) => {
+  try {
+    const url = new URL(typeof value === 'string' ? value : FALLBACK_URL, self.location.origin);
+    if (url.origin === self.location.origin) return url;
+  } catch {
+    // fall through
+  }
+  return new URL(FALLBACK_URL, self.location.origin);
+};
+
+/** The space avatar from the payload (an absolute http(s) URL), or the app icon */
+const safeIcon = (value) => {
+  try {
+    if (typeof value === 'string' && value) {
+      const url = new URL(value, self.location.origin);
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+    }
+  } catch {
+    // fall through
+  }
+  return ICON;
+};
+
+const parsePayload = (event) => {
+  try {
+    const data = event.data ? event.data.json() : null;
+    if (data && typeof data.title === 'string' && typeof data.body === 'string') {
+      return {
+        title: data.title,
+        body: data.body,
+        tag: typeof data.tag === 'string' && data.tag ? data.tag : undefined,
+        url: safeUrl(data.url).href,
+        icon: safeIcon(data.icon),
+      };
+    }
+  } catch (error) {
+    console.error('[WebPush][SW] Unreadable push payload', error);
+  }
+  return null;
+};
+
+/** Post a message to a tab and wait for its reply; null if it doesn't answer in time */
+const ask = (client, message) =>
+  new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), CLIENT_REPLY_TIMEOUT_MS);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      resolve(event.data ?? null);
+    };
+    try {
+      client.postMessage(message, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
+
+const windowClients = async () => {
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return clients.filter((client) => new URL(client.url).origin === self.location.origin);
 };
 
 /**
- * Генерирует аватарку как SVG Data URL
- * Серый кружок с белыми инициалами (как в чате и телеграмме)
+ * Is the chat of this space on screen in a visible tab? The tab knows which module is open
+ * (Чат or Файлы), the URL doesn't, so ask it; a tab that doesn't answer is judged by its URL.
  */
-const generateAvatarDataUrl = (firstName, lastName) => {
-  const initials = getInitials(firstName, lastName);
-  const size = 96;
+const isChatOnScreen = async (spaceId) => {
+  const spacePath = `/spaces/${spaceId}`;
+  const candidates = (await windowClients()).filter(
+    (client) => client.visibilityState === 'visible' && new URL(client.url).pathname === spacePath,
+  );
+  if (candidates.length === 0) return false;
 
-  // SVG с кружком и инициалами
-  // Экранируем инициалы для безопасности в XML
-  const escapedInitials = initials
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
-  const svg = `<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#E5E7EB"/><text x="${size / 2}" y="${size / 2}" text-anchor="middle" dominant-baseline="middle" font-size="${size * 0.4}" font-weight="bold" fill="white" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">${escapedInitials}</text></svg>`;
-
-  // Кодируем SVG правильным способом
-  // Используем encodeURIComponent вместо btoa для поддержки Unicode символов
-  const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  return dataUrl;
+  const answers = await Promise.all(
+    candidates.map((client) => ask(client, { type: 'IS_CHAT_OPEN', spaceId: Number(spaceId) })),
+  );
+  return answers.some((answer) => answer === null || answer.open === true);
 };
+
+const chatSpaceId = (tag) => {
+  const match = /^chat-(\d+)$/.exec(tag || '');
+  return match ? match[1] : null;
+};
+
+// ── Push ──
 
 self.addEventListener('push', (event) => {
-  let payload = null;
+  event.waitUntil(
+    (async () => {
+      const payload = parsePayload(event);
 
-  try {
-    payload = event.data ? event.data.json() : null;
-    console.log('[WebPush][SW] push event received', payload);
-  } catch (error) {
-    console.error('[WebPush][SW] Failed to parse push payload', error);
-  }
+      if (!payload) {
+        // Nothing sensible to show, but WebKit still needs a notification
+        if (isWebKit) {
+          await self.registration.showNotification('Bazar', {
+            body: 'Новое уведомление',
+            icon: ICON,
+            data: { url: safeUrl(FALLBACK_URL).href },
+          });
+        }
+        return;
+      }
 
-  if (!payload) {
-    console.warn('[WebPush][SW] Empty push payload, ignoring');
-    return;
-  }
+      const spaceId = chatSpaceId(payload.tag);
+      if (!isWebKit && spaceId !== null && (await isChatOnScreen(spaceId))) return;
 
-  // Проверяем разрешение на уведомления
-  if (Notification.permission !== 'granted') {
-    console.warn('[WebPush][SW] Notification permission not granted, skipping notification');
-    return;
-  }
-
-  // Старый формат
-  if (typeof payload.title === 'string' && typeof payload.body === 'string') {
-    const spaceId = typeof payload.spaceId === 'number' ? payload.spaceId : null;
-    const messageId = typeof payload.messageId === 'number' ? payload.messageId : null;
-
-    const data = (spaceId !== null) ? { spaceId, messageId: messageId !== null ? messageId : undefined } : undefined;
-
-    event.waitUntil(
-      self.registration.showNotification(payload.title, {
+      await self.registration.showNotification(payload.title, {
         body: payload.body,
-        data,
-      }),
-    );
-
-    return;
-  }
-
-  // Новый формат { author, content, optional spaceId, messageId }
-  if (payload.author && typeof payload.content === 'string') {
-    const legacyName = [payload.author.firstName, payload.author.lastName]
-      .map(s => (typeof s === 'string' ? s.trim() : ''))
-      .filter(Boolean)
-      .join(' ');
-    const authorName = payload.author.displayName || legacyName || 'New message';
-    const avatarUrl = typeof payload.author.avatarUrl === 'string' && payload.author.avatarUrl
-      ? payload.author.avatarUrl
-      : (payload.author.firstName !== undefined || payload.author.lastName !== undefined
-        ? generateAvatarDataUrl(payload.author.firstName, payload.author.lastName)
-        : undefined);
-    const body = payload.content;
-    const spaceId = typeof payload.spaceId === 'number' ? payload.spaceId : null;
-    const messageId = typeof payload.messageId === 'number' ? payload.messageId : null;
-
-    const data = (spaceId !== null) ? { spaceId, messageId: messageId !== null ? messageId : undefined } : undefined;
-
-    event.waitUntil(
-      self.registration.showNotification(authorName, {
-        body,
-        data,
-        ...(avatarUrl ? { icon: avatarUrl, badge: avatarUrl } : {}),
-        tag: `chat-${spaceId}`,
-        requireInteraction: false,
-      }),
-    );
-
-    return;
-  }
-
-  console.warn('[WebPush][SW] Unknown push payload format', payload);
+        tag: payload.tag,
+        icon: payload.icon,
+        lang: 'ru',
+        data: { url: payload.url },
+      });
+    })(),
+  );
 });
+
+// ── Click: focus an open window and route there, or open one ──
 
 self.addEventListener('notificationclick', (event) => {
-  console.log('[WebPush][SW] notificationclick', event.notification && event.notification.data);
   event.notification.close();
+  const target = safeUrl(event.notification.data && event.notification.data.url);
+  const path = target.pathname + target.search + target.hash;
 
-  const data = event.notification.data || {};
-  const spaceId = typeof data.spaceId === 'number' ? data.spaceId : null;
-  const messageId = typeof data.messageId === 'number' ? data.messageId : null;
+  event.waitUntil(
+    (async () => {
+      const clients = await windowClients();
+      const client =
+        clients.find((c) => c.focused) || clients.find((c) => c.visibilityState === 'visible') || clients[0];
 
-  if (spaceId === null) {
-    // Нет данных для навигации — просто фокусируем приложение
-    event.waitUntil((async () => {
-      const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const existingClient = windowClients.find((client) => client.url.startsWith(self.location.origin));
-      if (existingClient) {
-        await existingClient.focus();
-      } else {
-        await self.clients.openWindow(self.location.origin);
+      if (client) {
+        try {
+          await client.focus();
+        } catch {
+          // Focus may be refused; still route the tab
+        }
+        // The app navigates with its router (no reload); an old or busy tab is navigated directly
+        const answer = await ask(client, { type: 'NAVIGATE', url: path });
+        if (answer && answer.ok) return;
+        try {
+          if (await client.navigate(target.href)) return;
+        } catch {
+          // Uncontrolled tab: open a new window instead
+        }
       }
-    })());
 
-    return;
-  }
-
-  event.waitUntil((async () => {
-    const targetUrl = buildTargetUrl(spaceId, messageId);
-    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-
-    const existingClient = windowClients.find((client) => client.url.startsWith(self.location.origin));
-
-    if (existingClient) {
-      await existingClient.focus();
-      if ('navigate' in existingClient) {
-        await existingClient.navigate(targetUrl);
-      }
-      return;
-    }
-
-    await self.clients.openWindow(targetUrl);
-  })());
+      await self.clients.openWindow(target.href);
+    })(),
+  );
 });
 
-/**
- * Обработчик сообщений от приложения
- * Позволяет приложению отправить команду skipWaiting для активации нового SW
- */
+// ── The push service replaced the subscription: subscribe again and tell the server ──
+
+const readXsrfToken = async () => {
+  try {
+    if (self.cookieStore) {
+      const cookie = await self.cookieStore.get('XSRF-TOKEN');
+      return cookie ? cookie.value : null;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+};
+
+const base64UrlToBytes = (value) => {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+  const raw = atob(padded);
+  return Uint8Array.from(raw, (char) => char.charCodeAt(0));
+};
+
+const notifyClients = async (message) => {
+  (await windowClients()).forEach((client) => client.postMessage(message));
+};
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const record = await readSync();
+      // Never enabled through bazar-notification on this device: nothing to renew
+      if (!record) return;
+
+      let subscription = event.newSubscription || null;
+      if (!subscription) {
+        const key =
+          (event.oldSubscription && event.oldSubscription.options.applicationServerKey) ||
+          (record.vapidKey ? base64UrlToBytes(record.vapidKey) : null);
+        if (key) {
+          subscription = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+      }
+
+      let synced = false;
+      if (subscription) {
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          const xsrf = await readXsrfToken();
+          if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
+          const response = await fetch(`${record.apiBase || DEFAULT_API_BASE}/v1/push-targets`, {
+            method: 'PUT',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify(subscription.toJSON()),
+          });
+          synced = response.ok;
+        } catch (error) {
+          console.warn('[WebPush][SW] Could not send the renewed subscription', error);
+        }
+      }
+
+      // If the server didn't get it, the next app launch sends it (syncedAt 0 forces a sync)
+      await writeSync({
+        ...record,
+        endpoint: synced && subscription ? subscription.endpoint : null,
+        syncedAt: synced ? Date.now() : 0,
+      });
+      await notifyClients({ type: 'PUSH_SUBSCRIPTION_CHANGED' });
+    })().catch((error) => console.error('[WebPush][SW] pushsubscriptionchange failed', error)),
+  );
+});
+
+// ── App updates: the page asks the waiting worker to take over ──
+
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
-    console.log('[SW] Received SKIP_WAITING message, activating new service worker');
     self.skipWaiting();
   }
 });

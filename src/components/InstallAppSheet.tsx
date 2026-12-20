@@ -10,6 +10,7 @@ import {
   usePwaInstallStore,
   wasInstallDismissedRecently,
 } from "@/lib/pwaInstall";
+import { usePushPromptStore } from "@/lib/push-prompt";
 
 /** Delay before suggesting the install, so it never greets the user on first paint */
 const AUTO_OPEN_DELAY_MS = 4000;
@@ -52,6 +53,8 @@ export function InstallAppSheet() {
   useEffect(() => {
     if (isDesktop || platform === "unsupported" || autoOpenedThisSession || wasInstallDismissedRecently()) return;
     const timer = window.setTimeout(() => {
+      // One ask at a time: the notifications popup after sign-in goes first
+      if (usePushPromptStore.getState().loginOpen) return;
       autoOpenedThisSession = true;
       setSheetOpen(true);
     }, AUTO_OPEN_DELAY_MS);

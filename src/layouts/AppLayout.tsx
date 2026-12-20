@@ -6,6 +6,7 @@ import { useAppViewportHeight } from "@/hooks/useAppViewportHeight";
 import { InstallAppSheet } from "@/components/InstallAppSheet";
 import { DesktopSpaceList } from "@/components/shell/DesktopSpaceList";
 import { CreateSpaceDialog } from "@/components/spaces/CreateSpaceDialog";
+import { PushLoginPrompt } from "@/components/push/PushLoginPrompt";
 
 export const AppLayout = () => {
   useAppViewportHeight();
@@ -71,6 +72,7 @@ export const AppLayout = () => {
 
       <InstallAppSheet />
       <CreateSpaceDialog />
+      <PushLoginPrompt />
     </div>
   );
 };

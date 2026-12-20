@@ -54,7 +54,7 @@ Rules: no gradients, no coloured shadows, no `backdrop-blur-*` (blur only via th
 
 ## 3. Component inventory
 
-`src/components/ui`: avatar, badge, button, card, checkbox, context-menu, dialog, dropdown-menu, input, label, popover, radio-group, scroll-area, separator, sheet, skeleton, tabs, textarea, toast, toaster, tooltip.
+`src/components/ui`: avatar, badge, button, card, checkbox, context-menu, dialog, dropdown-menu, input, label, popover, radio-group, scroll-area, separator, sheet, skeleton, switch (+ `SwitchIndicator` for rows that are the control), tabs, textarea, toast, toaster, tooltip.
 
 Frost customizations to keep consistent:
 - `button`: `rounded-row`, 36px (`h-control`, 44px on touch), 13.5/650. `default` = flat primary + `shadow-button`, `secondary`/`outline` = surface + hairline, `ghost` = muted → `hover:bg-hover`.

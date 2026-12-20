@@ -21,6 +21,10 @@ interface Config {
         baseUrl: string;
         targetLocal: string;
     };
+    notificationApi: {
+        baseUrl: string;
+        targetLocal: string;
+    };
     chatWs: {
       baseUrl: string;
       targetLocal: string;
@@ -55,6 +59,10 @@ const config: Config = {
     authorizationApi: {
         baseUrl: '/api/bazar-authorization',
         targetLocal: '/bazar-authorization'
+    },
+    notificationApi: {
+        baseUrl: '/api/bazar-notification',
+        targetLocal: '/bazar-notification'
     },
     auth: {
         keycloakUrl: '/api/oauth2/authorization/keycloak',

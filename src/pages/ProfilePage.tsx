@@ -14,6 +14,7 @@ import { useThemeStore, type ThemePreference } from "@/store/themeStore";
 import { getInstallPlatform, usePwaInstallStore } from "@/lib/pwaInstall";
 import { BREAKPOINTS, useMediaQuery } from "@/hooks/useMediaQuery";
 import { PhoneScreen } from "@/components/phone/PhoneScreen";
+import { PushNotificationsSection } from "@/components/push/PushNotificationsSection";
 
 const THEMES: { value: ThemePreference; label: string }[] = [
   { value: "light", label: "Светлая" },
@@ -37,7 +38,7 @@ function AccountSkeleton() {
 }
 
 /**
- * «Мой аккаунт»: your picture, name and theme, plus sign-out. On desktop it fills the sheet next to
+ * «Мой аккаунт»: your picture, name, theme and notifications on this device, plus sign-out. On desktop it fills the sheet next to
  * the space list (AppLayout wraps non-space pages in a sheet).
  */
 export default function ProfilePage() {
@@ -168,6 +169,7 @@ export default function ProfilePage() {
               <div className="justify-self-center">{avatarEditor}</div>
               {fields}
               {theme}
+              <PushNotificationsSection userId={user.id} layout="phone" />
               <div className="grid">{secondaryActions}</div>
             </form>
           )}
@@ -207,6 +209,8 @@ export default function ProfilePage() {
               </div>
 
               {theme}
+
+              <PushNotificationsSection userId={user.id} layout="desktop" />
 
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={!canSave}>

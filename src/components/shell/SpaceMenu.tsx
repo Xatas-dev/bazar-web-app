@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown, Inbox, LogOut, Settings2, Shield, UserPlus, Users } from "lucide-react";
+import { Bell, BellOff, ChevronDown, Inbox, LogOut, Settings2, Shield, UserPlus, Users } from "lucide-react";
 import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
 import {
   DropdownMenu,
@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SwitchIndicator } from "@/components/ui/switch";
 import type { SettingsTab } from "@/hooks/usePanel";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,9 @@ interface SpaceMenuProps {
   canReadRoles: boolean;
   canManageSpace: boolean;
   canLeave: boolean;
+  /** This space's notifications for you; undefined while unknown (the row is left out) */
+  notificationsOn?: boolean;
+  onToggleNotifications: (on: boolean) => void;
   onOpenSettings: (tab: SettingsTab) => void;
   onLeave: () => void;
 }
@@ -44,8 +48,8 @@ function MenuRow({ icon, children, end, onSelect, danger }: { icon: ReactNode; c
 }
 
 /**
- * The space name in the sheet header opens this menu: invite, people, requests, roles, settings
- * and leave. Admin rows a role can't use are left out, not greyed.
+ * The space name in the sheet header opens this menu: invite, people, requests, roles, settings,
+ * this space's notifications and leave. Admin rows a role can't use are left out, not greyed.
  */
 export function SpaceMenu({
   spaceId,
@@ -59,6 +63,8 @@ export function SpaceMenu({
   canReadRoles,
   canManageSpace,
   canLeave,
+  notificationsOn,
+  onToggleNotifications,
   onOpenSettings,
   onLeave,
 }: SpaceMenuProps) {
@@ -129,6 +135,26 @@ export function SpaceMenu({
           <MenuRow icon={<Settings2 className="h-4 w-4" />} onSelect={() => onOpenSettings("overview")}>
             Настройки спейса
           </MenuRow>
+        ) : null}
+
+        {notificationsOn !== undefined ? (
+          <>
+            <DropdownMenuSeparator />
+            {/* Flips in place: the menu stays open so you see the switch move */}
+            <DropdownMenuItem
+              role="menuitemcheckbox"
+              aria-checked={notificationsOn}
+              onSelect={(event) => {
+                event.preventDefault();
+                onToggleNotifications(!notificationsOn);
+              }}
+              className="gap-[11px]"
+            >
+              {notificationsOn ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+              Уведомления
+              <SwitchIndicator checked={notificationsOn} className="ml-auto" />
+            </DropdownMenuItem>
+          </>
         ) : null}
 
         {canLeave ? (

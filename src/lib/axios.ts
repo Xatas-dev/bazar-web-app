@@ -58,6 +58,14 @@ export const authorizationAxiosInstance = axios.create({
   },
 });
 
+export const notificationAxiosInstance = axios.create({
+  baseURL: getBaseURL(config.notificationApi),
+  withCredentials: true,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
 // CSRF Handling — all instances share the same XSRF config
 const allInstances = [
   axiosInstance,
@@ -65,6 +73,7 @@ const allInstances = [
   chatAxiosInstance,
   storageAxiosInstance,
   authorizationAxiosInstance,
+  notificationAxiosInstance,
 ];
 
 for (const instance of allInstances) {
@@ -82,7 +91,7 @@ const addAuthorizationHeader = (requestConfig: any) => {
 };
 
 // Extract a human-readable message from the error response body, if present.
-// All services (space, persona, chat, storage, authorization) place it in `response.data.message`.
+// All services (space, persona, chat, storage, authorization, notification) place it in `response.data.message`.
 const getErrorMessage = (error: any): string | undefined => {
   const data = error?.response?.data;
   if (data && typeof data.message === 'string' && data.message.trim()) {

@@ -1,334 +1,343 @@
-import { chatAxiosInstance } from '@/lib/axios';
-import { generateAvatarForPush } from '@/lib/avatar';
-import { PushClickData, PushNotificationPayload, PushPublicKeyResponse } from '@/types/push';
+import { create } from 'zustand';
+import { isAxiosError } from 'axios';
+import { notificationAxiosInstance } from '@/lib/axios';
+import { clearPushSync, readPushSync, writePushSync } from '@/lib/push-db';
+import { getIosVersion, usePwaInstallStore } from '@/lib/pwaInstall';
+import type { PushStatus, PushSyncRecord, PushTargetRequest, VapidPublicKeyResponse } from '@/types/push';
+
+/**
+ * Web Push through bazar-notification (RFC «Сервис уведомлений», 5.5).
+ *
+ * - Permission is asked only from a click (the account switch, the home card, the sign-in popup).
+ * - Every launch with a session re-sends the subscription when it changed, belongs to another
+ *   account or wasn't sent for a day (IndexedDB remembers the last sync).
+ * - A launch without a session, sign-out and «Выключить» drop the subscription.
+ * - The service worker (`public/sw.js`) asks open tabs whether a space chat is on screen and
+ *   hands notification clicks to the router; both go through the message listener below.
+ */
 
 const SERVICE_WORKER_URL = '/sw.js';
-const SERVICE_WORKER_SCOPE = '/';
+const SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const API_BASE = notificationAxiosInstance.defaults.baseURL ?? '/api/bazar-notification';
 
-let serviceWorkerRegistrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
-let pushSubscribePromise: Promise<PushSubscription | null> | null = null;
-let pushUnsubscribePromise: Promise<void> | null = null;
-let lastSyncedSubscriptionEndpoint: string | null = null;
+export const chatNotificationTag = (spaceId: number) => `chat-${spaceId}`;
 
-const isWindowAvailable = typeof window !== 'undefined';
-const isNavigatorAvailable = typeof navigator !== 'undefined';
+// ── Encoding ──
 
-const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
+const base64UrlToBytes = (value: string): Uint8Array<ArrayBuffer> => {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+  const raw = atob(padded);
+  const bytes = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+  return bytes;
+};
+
+const bytesToBase64Url = (buffer: ArrayBuffer): string => {
   const bytes = new Uint8Array(buffer);
   let binary = '';
-
-  for (let index = 0; index < bytes.length; index += 1) {
-    binary += String.fromCharCode(bytes[index]);
-  }
-
-  return btoa(binary);
+  for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-const base64UrlToArrayBuffer = (base64String: string): ArrayBuffer => {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = `${base64String}${padding}`.replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-
-  for (let index = 0; index < rawData.length; index += 1) {
-    outputArray[index] = rawData.charCodeAt(index);
-  }
-
-  return outputArray.buffer;
+const subscriptionKey = (subscription: PushSubscription): string | null => {
+  const key = subscription.options?.applicationServerKey;
+  return key ? bytesToBase64Url(key) : null;
 };
 
-const getSubscriptionPayload = (subscription: PushSubscription) => {
-  const p256dhKey = subscription.getKey('p256dh');
-  const authKey = subscription.getKey('auth');
-
-  if (!p256dhKey || !authKey) {
-    throw new Error('Push subscription keys are missing');
+const toTargetRequest = (subscription: PushSubscription): PushTargetRequest => {
+  const json = subscription.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+    throw new Error('Push subscription has no keys');
   }
+  return { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } };
+};
 
-  return {
+// ── Environment ──
+
+export const isPushSupported = (): boolean =>
+  typeof window !== 'undefined'
+  && window.isSecureContext
+  && 'serviceWorker' in navigator
+  && 'PushManager' in window
+  && 'Notification' in window;
+
+let registrationPromise: Promise<ServiceWorkerRegistration | null> | null = null;
+
+/** Registers `sw.js` once per page load; null where service workers aren't available */
+export function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve(null);
+  registrationPromise ??= navigator.serviceWorker
+    .register(SERVICE_WORKER_URL, { scope: '/' })
+    .catch((error) => {
+      console.error('[WebPush] Service worker registration failed', error);
+      registrationPromise = null;
+      return null;
+    });
+  return registrationPromise;
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  if (!isPushSupported()) return null;
+  const registration = await registerServiceWorker();
+  if (!registration) return null;
+  try {
+    return await registration.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
+}
+
+// ── Server ──
+
+let vapidKeyPromise: Promise<string> | null = null;
+
+/** The server's VAPID public key, fetched once per page load */
+function getVapidKey(): Promise<string> {
+  vapidKeyPromise ??= notificationAxiosInstance
+    .get<VapidPublicKeyResponse>('/v1/vapid-public-key', { skipErrorToast: true })
+    .then((response) => response.data.publicKey)
+    .catch((error) => {
+      vapidKeyPromise = null;
+      throw error;
+    });
+  return vapidKeyPromise;
+}
+
+async function sendTarget(subscription: PushSubscription, userId: string, vapidKey: string, showErrors: boolean) {
+  await notificationAxiosInstance.put('/v1/push-targets', toTargetRequest(subscription), { skipErrorToast: !showErrors });
+  const record: PushSyncRecord = {
     endpoint: subscription.endpoint,
-    p256dh: arrayBufferToBase64(p256dhKey),
-    auth: arrayBufferToBase64(authKey),
+    userId,
+    syncedAt: Date.now(),
+    vapidKey,
+    apiBase: API_BASE,
   };
-};
+  await writePushSync(record);
+}
 
-const logPushError = (message: string, error: unknown) => {
-  console.error(`[WebPush] ${message}`, error);
-};
+async function deleteTarget(endpoint: string) {
+  await notificationAxiosInstance.delete('/v1/push-targets', {
+    params: { endpoint },
+    skipErrorToast: true,
+  });
+}
 
-const isNotificationSupported = () => isWindowAvailable && 'Notification' in window;
+// ── Status for the UI ──
 
-const isPushManagerSupported = () => isWindowAvailable && 'PushManager' in window;
+interface PushState {
+  status: PushStatus;
+  /** Enabling or disabling right now */
+  busy: boolean;
+}
 
-const isServiceWorkerSupported = () => isNavigatorAvailable && 'serviceWorker' in navigator;
+export const usePushStore = create<PushState>(() => ({ status: 'loading', busy: false }));
 
-export const pushService = {
-  isPushSupported(): boolean {
-    return Boolean(
-      isWindowAvailable
-      && isNavigatorAvailable
-      && window.isSecureContext
-      && isServiceWorkerSupported()
-      && isPushManagerSupported()
-      && isNotificationSupported(),
-    );
-  },
+async function computeStatus(): Promise<PushStatus> {
+  const { isIos, isStandalone } = usePwaInstallStore.getState();
+  const iosVersion = isIos ? getIosVersion() : null;
+  const iosTooOld = !!iosVersion && (iosVersion[0] < 16 || (iosVersion[0] === 16 && iosVersion[1] < 4));
 
-  async registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-    if (!this.isPushSupported()) {
-      console.info('[WebPush] push not supported in this environment');
-      return null;
-    }
+  if (isIos && !isStandalone) return iosTooOld ? 'ios-outdated' : 'ios-install';
+  if (!isPushSupported()) return isIos ? 'ios-outdated' : 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  if (Notification.permission !== 'granted') return 'off';
+  return (await currentSubscription()) ? 'on' : 'off';
+}
 
-    if (serviceWorkerRegistrationPromise) {
-      return serviceWorkerRegistrationPromise;
-    }
+export async function refreshPushStatus() {
+  const status = await computeStatus();
+  usePushStore.setState({ status });
+}
 
-    serviceWorkerRegistrationPromise = (async () => {
-      try {
-        console.info('[WebPush] Registering service worker', SERVICE_WORKER_URL);
-        const existingRegistration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
-        if (existingRegistration) {
-          console.info('[WebPush] Found existing service worker registration', existingRegistration.scope);
-          return existingRegistration;
-        }
+// ── Lifecycle ──
 
-        const reg = await navigator.serviceWorker.register(SERVICE_WORKER_URL, {
-          scope: SERVICE_WORKER_SCOPE,
-        });
-        console.info('[WebPush] Service worker registered', reg.scope);
-        return reg;
-      } catch (error) {
-        logPushError('Service Worker registration failed', error);
-        serviceWorkerRegistrationPromise = null;
-        return null;
-      }
-    })();
+let currentUserId: string | null = null;
 
-    return serviceWorkerRegistrationPromise;
-  },
-
-  async getCurrentSubscription(): Promise<PushSubscription | null> {
-    if (!this.isPushSupported()) {
-      return null;
-    }
-
-    const registration = await this.registerServiceWorker();
-    if (!registration) {
-      return null;
-    }
-
-    try {
-      const sub = await registration.pushManager.getSubscription();
-      console.info('[WebPush] Current subscription:', sub ? sub.endpoint : null);
-      return sub;
-    } catch (error) {
-      logPushError('Failed to read current push subscription', error);
-      return null;
-    }
-  },
-
-  async subscribe(): Promise<PushSubscription | null> {
-    if (pushSubscribePromise) {
-      return pushSubscribePromise;
-    }
-
-    pushSubscribePromise = (async () => {
-      if (!this.isPushSupported()) {
-        console.info('[WebPush] push not supported, skipping subscribe');
-        return null;
-      }
-
-      try {
-        const registration = await this.registerServiceWorker();
-        if (!registration) {
-          return null;
-        }
-
-        const existingSubscription = await registration.pushManager.getSubscription();
-        if (existingSubscription) {
-          console.info('[WebPush] Existing push subscription found, syncing');
-          await this.syncSubscription(existingSubscription);
-          return existingSubscription;
-        }
-
-        // Log current permission
-        console.info('[WebPush] Current Notification.permission =', Notification.permission);
-
-        let permission = Notification.permission;
-        if (permission === 'default') {
-          console.info('[WebPush] Requesting Notification permission from user');
-          // Request permission — may be denied by user or blocked by browser settings
-          permission = await Notification.requestPermission();
-          console.info('[WebPush] Notification.requestPermission resolved with', permission);
-        } else if (permission === 'denied') {
-          // Try to request permission again (browsers usually will not show prompt again if denied,
-          // but calling requestPermission is harmless and returns current state). We log the result.
-          console.info('[WebPush] Permission is denied — attempting Notification.requestPermission() to check current state');
-          try {
-            const p = await Notification.requestPermission();
-            console.info('[WebPush] Notification.requestPermission (after denied) resolved with', p);
-            permission = p;
-          } catch (err) {
-            console.warn('[WebPush] Notification.requestPermission threw', err);
-          }
-        }
-
-        if (permission !== 'granted') {
-          console.warn('[WebPush] Notification permission is not granted, aborting subscription. Permission:', permission);
-          // Helpful log for operators: explain that user must enable notifications in browser settings
-          console.info('[WebPush] If permission is denied, user must enable Notifications in browser site settings for this origin.');
-          return null;
-        }
-
-        // Получаем VAPID public key
-        const publicKeyResponse = await chatAxiosInstance.get<PushPublicKeyResponse>('/v1/push/public-key');
-        console.info('[WebPush] Retrieved public key');
-        const applicationServerKey = base64UrlToArrayBuffer(publicKeyResponse.data.publicKey);
-
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey,
-        });
-
-        console.info('[WebPush] New push subscription created', subscription.endpoint);
-
-        await this.syncSubscription(subscription);
-        return subscription;
-      } catch (error) {
-        logPushError('Failed to subscribe to push notifications', error);
-        return null;
-      } finally {
-        pushSubscribePromise = null;
-      }
-    })();
-
-    return pushSubscribePromise;
-  },
-
-  async unsubscribe(): Promise<void> {
-    if (pushUnsubscribePromise) {
-      return pushUnsubscribePromise;
-    }
-
-    pushUnsubscribePromise = (async () => {
-      if (!this.isPushSupported()) {
-        return;
-      }
-
-      try {
-        const registration = await this.registerServiceWorker();
-        if (!registration) {
-          return;
-        }
-
-        const subscription = await registration.pushManager.getSubscription();
-        if (!subscription) {
-          lastSyncedSubscriptionEndpoint = null;
-          return;
-        }
-
-        const endpoint = subscription.endpoint;
-        await chatAxiosInstance.delete('/v1/push/subscriptions', {
-          data: {
-            endpoint,
-          },
-        });
-
-        await subscription.unsubscribe();
-        if (lastSyncedSubscriptionEndpoint === endpoint) {
-          lastSyncedSubscriptionEndpoint = null;
-        }
-      } catch (error) {
-        logPushError('Failed to unsubscribe from push notifications', error);
-      } finally {
-        pushUnsubscribePromise = null;
-      }
-    })();
-
-    return pushUnsubscribePromise;
-  },
-
-  async syncSubscription(subscription: PushSubscription): Promise<void> {
-    const payload = getSubscriptionPayload(subscription);
-
-    if (lastSyncedSubscriptionEndpoint === payload.endpoint) {
+/**
+ * Launch with a session: re-send the subscription if the server may not have it
+ * (new endpoint, another account on this device, or a day since the last sync).
+ * Subscriptions made with another key (the old bazar-chat one) are made again.
+ */
+export async function syncPushOnLaunch(userId: string, force = false): Promise<void> {
+  currentUserId = userId;
+  try {
+    let subscription = await currentSubscription();
+    if (!subscription || Notification.permission !== 'granted') {
+      if (!subscription) await clearPushSync();
       return;
     }
 
-    await chatAxiosInstance.post('/v1/push/subscriptions', payload);
-    lastSyncedSubscriptionEndpoint = payload.endpoint;
-  },
+    const record = await readPushSync();
+    const ownKey = subscriptionKey(subscription);
+    let vapidKey = record?.vapidKey ?? null;
+    if (!vapidKey || (ownKey && ownKey !== vapidKey)) vapidKey = await getVapidKey();
 
-  getNotificationTargetUrl(data: PushClickData): string {
-    // Navigate to space page and open Chat tab. messageId optional.
-    const targetUrl = new URL(`/spaces/${data.spaceId}`, window.location.origin);
-    if (typeof data.messageId !== 'undefined' && data.messageId !== null) {
-      targetUrl.searchParams.set('messageId', String(data.messageId));
+    // Some browsers don't expose the key: then trust our own record of this endpoint
+    const keyMatches = ownKey ? ownKey === vapidKey : record?.endpoint === subscription.endpoint;
+    if (!keyMatches) {
+      await subscription.unsubscribe();
+      const registration = await registerServiceWorker();
+      if (!registration) return;
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToBytes(vapidKey),
+      });
+      force = true;
     }
-    targetUrl.searchParams.set('tab', 'chat');
-    return targetUrl.toString();
-  },
 
-  parseNotificationPayload(data: unknown): PushNotificationPayload | null {
-    try {
-      if (!data || typeof data !== 'object') {
-        return null;
-      }
+    const stale =
+      force
+      || !record
+      || record.endpoint !== subscription.endpoint
+      || record.userId !== userId
+      || Date.now() - record.syncedAt > SYNC_MAX_AGE_MS;
+    if (stale) await sendTarget(subscription, userId, vapidKey, false);
+  } catch (error) {
+    console.warn('[WebPush] Sync on launch failed', error);
+  } finally {
+    await refreshPushStatus();
+  }
+}
 
-      const asOld = data as Partial<{ title: string; body: string; spaceId: number; messageId: number }>;
+/** Warm the VAPID key so pressing the button can subscribe without a network wait (iOS needs the gesture) */
+export function prefetchVapidKey() {
+  if (isPushSupported()) getVapidKey().catch(() => undefined);
+}
 
-      if (
-        typeof asOld.title === 'string'
-        && typeof asOld.body === 'string'
-      ) {
-        return {
-          title: asOld.title,
-          body: asOld.body,
-          spaceId: typeof asOld.spaceId === 'number' ? asOld.spaceId : undefined,
-          messageId: typeof asOld.messageId === 'number' ? asOld.messageId : undefined,
-        };
-      }
+export type EnableResult = 'on' | 'denied' | 'dismissed' | 'failed';
 
-      // New format: { author: MessageAuthor, content: string, spaceId?, messageId? }
-      const asNew = data as Partial<{
-        author: {
-          displayName?: string | null;
-          avatarUrl?: string | null;
-          firstName?: string | null;
-          lastName?: string | null;
-        };
-        content: string;
-        spaceId?: number;
-        messageId?: number;
-      }>;
+/** Turn push on: must run straight from a click */
+export async function enablePush(userId: string): Promise<EnableResult> {
+  if (!isPushSupported()) return 'failed';
+  usePushStore.setState({ busy: true });
+  currentUserId = userId;
+  let subscription: PushSubscription | null = null;
+  try {
+    // First thing in the gesture: Safari won't show the prompt after other awaits
+    const permission =
+      Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+    if (permission === 'denied') return 'denied';
+    if (permission !== 'granted') return 'dismissed';
 
-      if (asNew.author && typeof asNew.content === 'string') {
-        const legacyName = [asNew.author.firstName, asNew.author.lastName]
-          .map(s => s?.trim())
-          .filter(Boolean)
-          .join(' ');
-        const title = asNew.author.displayName || legacyName || 'New message';
-        const avatar = asNew.author.avatarUrl
-          || (asNew.author.firstName !== undefined || asNew.author.lastName !== undefined
-            ? generateAvatarForPush(asNew.author.firstName, asNew.author.lastName)
-            : undefined);
+    const registration = await registerServiceWorker();
+    if (!registration) return 'failed';
+    const vapidKey = await getVapidKey();
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: base64UrlToBytes(vapidKey),
+    });
+    await sendTarget(subscription, userId, vapidKey, false);
+    return 'on';
+  } catch (error) {
+    console.error('[WebPush] Enabling failed', error);
+    // The server doesn't know this subscription: don't pretend it works
+    if (subscription) await subscription.unsubscribe().catch(() => undefined);
+    await clearPushSync();
+    if (isAxiosError(error)) console.warn('[WebPush] Server said', error.response?.data);
+    return 'failed';
+  } finally {
+    usePushStore.setState({ busy: false });
+    await refreshPushStatus();
+  }
+}
 
-        return {
-          title,
-          body: asNew.content,
-          avatar,
-          spaceId: typeof asNew.spaceId === 'number' ? asNew.spaceId : undefined,
-          messageId: typeof asNew.messageId === 'number' ? asNew.messageId : undefined,
-        };
-      }
-
-      console.warn('[WebPush] Unknown push payload format', data);
-      return null;
-    } catch (err) {
-      console.error('[WebPush] Error parsing push payload', err);
-      return null;
+/**
+ * «Выключить уведомления на этом устройстве» and sign-out: tell the server, then unsubscribe
+ * even if that failed (the server drops the target on its next 410).
+ */
+export async function disablePush(): Promise<void> {
+  usePushStore.setState({ busy: true });
+  try {
+    const subscription = await currentSubscription();
+    if (subscription) {
+      await deleteTarget(subscription.endpoint).catch((error) =>
+        console.warn('[WebPush] Server delete failed, unsubscribing anyway', error),
+      );
+      await subscription.unsubscribe().catch(() => undefined);
     }
-  },
-};
+    await clearPushSync();
+  } finally {
+    usePushStore.setState({ busy: false });
+    await refreshPushStatus();
+  }
+}
 
+/** Launch without a session: nobody to notify on this device any more */
+export async function dropPushWithoutSession(): Promise<void> {
+  currentUserId = null;
+  const subscription = await currentSubscription();
+  if (subscription) await subscription.unsubscribe().catch(() => undefined);
+  if (subscription) await clearPushSync();
+}
+
+// ── Open chat and messages from the service worker ──
+
+let openChatSpaceId: number | null = null;
+
+const isChatOnScreen = (spaceId: number) => openChatSpaceId === spaceId && document.visibilityState === 'visible';
+
+/** Close shown chat notifications for a space: you're looking at it now */
+async function closeChatNotifications(spaceId: number) {
+  const registration = await registerServiceWorker();
+  if (!registration?.getNotifications) return;
+  try {
+    const shown = await registration.getNotifications({ tag: chatNotificationTag(spaceId) });
+    shown.forEach((notification) => notification.close());
+  } catch {
+    // ignore
+  }
+}
+
+/** The space page reports which chat is on screen (null: none) */
+export function setOpenChat(spaceId: number | null) {
+  openChatSpaceId = spaceId;
+  if (spaceId !== null && document.visibilityState === 'visible') void closeChatNotifications(spaceId);
+}
+
+type Navigate = (url: string) => void;
+let navigateInApp: Navigate | null = null;
+
+/** The router's navigate, so notification clicks don't reload an open app */
+export function setPushNavigator(navigate: Navigate | null) {
+  navigateInApp = navigate;
+}
+
+let clientInitialized = false;
+
+/** Listen to the service worker. Call once before React renders. */
+export function initPushClient() {
+  if (clientInitialized || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  clientInitialized = true;
+
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+    const data = event.data as { type?: string; spaceId?: unknown; url?: unknown } | null;
+    const reply = event.ports[0];
+
+    switch (data?.type) {
+      case 'IS_CHAT_OPEN': {
+        const spaceId = Number(data.spaceId);
+        reply?.postMessage({ open: Number.isFinite(spaceId) && isChatOnScreen(spaceId) });
+        break;
+      }
+      case 'NAVIGATE': {
+        if (typeof data.url !== 'string' || !data.url.startsWith('/')) break;
+        if (navigateInApp) navigateInApp(data.url);
+        else window.location.assign(data.url);
+        reply?.postMessage({ ok: true });
+        break;
+      }
+      case 'PUSH_SUBSCRIPTION_CHANGED':
+        if (currentUserId) void syncPushOnLaunch(currentUserId, true);
+        break;
+    }
+  });
+
+  // Deliver queued worker messages now rather than after the document finished parsing
+  navigator.serviceWorker.startMessages();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && openChatSpaceId !== null) {
+      void closeChatNotifications(openChatSpaceId);
+    }
+  });
+}

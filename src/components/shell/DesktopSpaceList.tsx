@@ -9,6 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSpaces } from "@/hooks/useSpaces";
 import { useUser } from "@/hooks/useUser";
+import { useMutedSpaceIds } from "@/hooks/usePushPreferences";
 import { SpaceListSkeleton } from "@/components/spaces/SpaceListSkeleton";
 import { SpaceRow } from "./SpaceRow";
 import { useCreateSpaceDialog } from "@/store/createSpaceDialogStore";
@@ -18,6 +19,7 @@ import { useCreateSpaceDialog } from "@/store/createSpaceDialogStore";
  * search, the spaces, and you at the bottom.
  */
 export function DesktopSpaceList() {
+  const mutedIds = useMutedSpaceIds();
   const { data, isLoading } = useSpaces();
   const { user } = useUser();
   const [search, setSearch] = useState("");
@@ -68,7 +70,7 @@ export function DesktopSpaceList() {
         <ScrollArea className="-mx-1 min-h-0 flex-1">
           <div className="grid grid-cols-[minmax(0,1fr)] gap-px px-1">
             {spaces.map((space) => (
-              <SpaceRow key={space.id} space={space} />
+              <SpaceRow key={space.id} space={space} muted={mutedIds.has(space.id)} />
             ))}
             {search.trim() && spaces.length === 0 ? (
               <p className="px-2.5 py-2 text-meta text-faint-foreground">Спейсы не найдены</p>
