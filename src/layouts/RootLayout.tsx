@@ -7,6 +7,7 @@ import { useServiceWorkerUpdate } from "@/hooks/useServiceWorkerUpdate";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPendingJoinCode, JOIN_PATH_PREFIX } from "@/lib/join";
 import { clearLoginIntent, hasLoginIntent, isLandingPath, isPublicPath } from "@/lib/auth";
+import { usePushPromptStore } from "@/lib/push-prompt";
 
 const LoadingScreen = () => (
   <div className="flex items-center justify-center min-h-dvh bg-transparent">
@@ -26,21 +27,26 @@ export const RootLayout = () => {
   const returningFromLogin = isLanding && (hasLoginIntent() || getPendingJoinCode() !== null);
   const { user, isLoading, isError, error } = useUser({ enabled: !isLanding || returningFromLogin });
 
-  useWebPush(user);
+  // 401 on a protected page: the axios interceptor is already redirecting to login
+  const isUnauthorized = isError && isAxiosError(error) && error.response?.status === 401;
+
+  useWebPush(user?.id, isUnauthorized);
   useServiceWorkerUpdate();
 
-  // The login round trip is over once the session check settled
-  const sessionResolved = !!user || isError;
+  // The login round trip is over once the session check settled; if it ended signed in,
+  // the app may ask about notifications once (PushLoginPrompt)
+  const signedIn = !!user;
+  const sessionResolved = signedIn || isError;
   useEffect(() => {
-    if (sessionResolved) clearLoginIntent();
-  }, [sessionResolved]);
+    if (!sessionResolved) return;
+    if (signedIn && hasLoginIntent()) usePushPromptStore.getState().markSignedIn();
+    clearLoginIntent();
+  }, [sessionResolved, signedIn]);
 
   if (isLanding && !returningFromLogin) {
     return <Outlet />;
   }
 
-  // 401 on a protected page: the axios interceptor is already redirecting to login
-  const isUnauthorized = isError && isAxiosError(error) && error.response?.status === 401;
   if (isLoading || (isUnauthorized && !isPublicPath(location.pathname))) {
     return <LoadingScreen />;
   }

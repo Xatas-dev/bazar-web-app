@@ -30,6 +30,8 @@ import { PhoneMembers } from "@/components/phone/PhoneMembers";
 import { PhoneRequests } from "@/components/phone/PhoneRequests";
 import { PhoneSettings } from "@/components/phone/PhoneSettings";
 import { PhoneScreen } from "@/components/phone/PhoneScreen";
+import { setOpenChat } from "@/services/pushService";
+import { useSetSpacePushLevel, useSpacePushOn } from "@/hooks/usePushPreferences";
 import { SettingsRoles } from "@/components/settings/SettingsRoles";
 
 // `invisible` alone lags: buttons with `transition-all` animate their inherited `visibility`, so they
@@ -134,6 +136,20 @@ export default function SpaceDashboardPage() {
       }
     }
   }, [canReadChat, canReadStorage, workspaceTab, userRolesResponse, isCreator, assignedRole]);
+
+  // This space's notifications for you (all devices): the toggle in the space menu / phone sheet
+  const notificationsOn = useSpacePushOn(id);
+  const setPushLevel = useSetSpacePushLevel();
+  const toggleNotifications = (on: boolean) => setPushLevel.mutate({ spaceId: id, level: on ? "all" : "none" });
+
+  // Push: the service worker skips chat notifications for a chat that's on screen,
+  // and opening the chat clears the ones already shown (tag chat-{spaceId})
+  const chatOnScreen = canReadChat && workspaceTab === "chat" && panel.active !== "space-settings";
+  useEffect(() => {
+    if (!chatOnScreen) return;
+    setOpenChat(id);
+    return () => setOpenChat(null);
+  }, [chatOnScreen, id]);
 
   const handleDeleteSpace = async () => {
     const confirmed = await confirmDialog({
@@ -332,6 +348,8 @@ export default function SpaceDashboardPage() {
                   canReadRoles={canReadRoles}
                   canManageSpace={canWriteSpace || canDeleteSpace}
                   canLeave={!!userId && !leaveSpaceMutation.isPending}
+                  notificationsOn={notificationsOn}
+                  onToggleNotifications={toggleNotifications}
                   onOpenSettings={(tab) => panel.open("space-settings", { settingsTab: tab })}
                   onLeave={handleLeaveSpace}
                 />
@@ -439,6 +457,8 @@ export default function SpaceDashboardPage() {
         canReadRoles={canReadRoles}
         canManageSpace={canWriteSpace || canDeleteSpace}
         canLeave={!!userId && !leaveSpaceMutation.isPending}
+        notificationsOn={notificationsOn}
+        onToggleNotifications={toggleNotifications}
         onOpenSettings={(tab) => panel.open("space-settings", { settingsTab: tab })}
         onLeave={() => {
           panel.close();

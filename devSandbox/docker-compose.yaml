@@ -74,7 +74,7 @@ services:
       - app-network
 
   bazar-api-gateway:
-    image: basegod/bazar-api-gateway:1.0.4-SNAPSHOT
+    image: basegod/bazar-api-gateway:1.0.5-SNAPSHOT
     container_name: bazar-api-gateway
     platform: linux/amd64
     environment:
@@ -86,6 +86,7 @@ services:
       - BAZAR_AUTHORIZATION_URL=http://bazar-authorization:8080
       - BAZAR_CHAT_URL=http://bazar-chat:8080
       - BAZAR_STORAGE_URL=http://bazar-storage:8080
+      - BAZAR_NOTIFICATION_URL=http://bazar-notification:8080
       - BAZAR_CHAT_WS_URL=ws://bazar-chat:8080
       - FRONTEND_URL=http://localhost:5173
       - OAUTH_REDIRECT_URI=http://localhost:8080/login/oauth2/code/keycloak
@@ -127,7 +128,7 @@ services:
     restart: unless-stopped
 
   bazar-space:
-    image: basegod/bazar-space:1.0.6-SNAPSHOT
+    image: basegod/bazar-space:1.0.7
     container_name: bazar-space
     platform: linux/amd64
     environment:
@@ -195,7 +196,7 @@ services:
       - "5005:5005"
 
   bazar-persona:
-    image: basegod/bazar-persona:latest
+    image: basegod/bazar-persona:1.0.2
     container_name: bazar-persona
     platform: linux/amd64
     environment:
@@ -294,6 +295,38 @@ services:
         condition: service_started
       rustfs:
         condition: service_started
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  bazar-notification:
+    image: basegod/bazar-notification:1.0.0-SNAPSHOT
+    container_name: bazar-notification
+    platform: linux/amd64
+    environment:
+      - DB_URL=jdbc:postgresql://postgresql:5432/bzrnotification
+      - DB_USER=postgres
+      - DB_PASS=postgres
+      - KEYCLOAK_ISSUER_URI=http://keycloak:9999/realms/bazar-realm
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
+      - KAFKA_CONSUMERS_ENABLED=true
+      - SPACE_EVENTS_TOPIC=space.events
+      - SPACE_MEMBERSHIP_EVENTS_TOPIC=space.membership.events
+      - USER_EVENTS_TOPIC=bazar.persona.user.events
+      - VAPID_PUBLIC_KEY=BD7Ly3KFruY0cndkBkmJ8pjeThxCKVrD3h6krbEqRTeLjDwi0XBa9t4BLXmZ6xvjrxaR5z2u2RDUEI4ru05CXsA
+      - VAPID_PRIVATE_KEY=xnLO-fKZ-3p8zO3XLFHMf_PW03Y-BjR2n2ginAJXl_M
+      - VAPID_SUBJECT=mailto:bazar@bazar.mail.ru
+      - PUSH_SPACE_URL=http://localhost:5173/spaces/{spaceId}
+      - PUSH_SPACES_URL=http://localhost:5173/spaces
+      - LOGGING_LEVEL=DEBUG
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - app-network
     restart: unless-stopped

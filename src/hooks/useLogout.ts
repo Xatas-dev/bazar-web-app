@@ -1,11 +1,12 @@
 import { useCallback } from "react";
-import { pushService } from "@/services/pushService";
+import { disablePush } from "@/services/pushService";
 
 /** Signs out and goes to `redirectTo` (the landing page by default) */
 export function useLogout() {
   return useCallback(async (redirectTo: string = "/") => {
     try {
-      await pushService.unsubscribe();
+      // Before the session ends: DELETE /push-targets needs it
+      await disablePush();
 
       const logoutUrl = process.env.NODE_ENV === "development" ? "/logout" : "/api/logout";
       await fetch(logoutUrl, {

@@ -34,6 +34,16 @@ const detectIos = () =>
   (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1));
 
+/**
+ * iOS version as [major, minor], or null when the user agent doesn't say
+ * (iPadOS poses as a Mac and hides it: treat that as recent).
+ */
+export function getIosVersion(): [number, number] | null {
+  const match = /OS (\d+)_(\d+)/.exec(navigator.userAgent);
+  if (!match || !/iphone|ipad|ipod/i.test(navigator.userAgent)) return null;
+  return [Number(match[1]), Number(match[2])];
+}
+
 export const usePwaInstallStore = create<PwaInstallState>((set) => ({
   deferredPrompt: null,
   isStandalone: detectStandalone(),

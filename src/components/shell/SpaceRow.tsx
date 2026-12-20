@@ -1,14 +1,16 @@
 import { NavLink } from "react-router-dom";
 import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
+import { MutedMark } from "@/components/push/MutedMark";
 import { cn } from "@/lib/utils";
 import type { GetSpaceDto } from "@/types/space";
 
 /**
- * One space on the wall: avatar and name. The selected row becomes a bright tile.
+ * One space on the wall: avatar and name (with a bell-off mark when its notifications are off).
+ * The selected row becomes a bright tile.
  * The last-message preview and time are switched off for now; `useLastChatMessage` and its
  * WebSocket sync are kept so they can come back without new plumbing.
  */
-export function SpaceRow({ space }: { space: GetSpaceDto }) {
+export function SpaceRow({ space, muted = false }: { space: GetSpaceDto; muted?: boolean }) {
   return (
     <NavLink
       to={`/spaces/${space.id}`}
@@ -26,7 +28,10 @@ export function SpaceRow({ space }: { space: GetSpaceDto }) {
         className="h-10 w-10 shrink-0"
         fallbackClassName="text-[14px]"
       />
-      <span className="min-w-0 flex-1 truncate text-[14.5px] font-[650] leading-5">{space.name}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate text-[14.5px] font-[650] leading-5">{space.name}</span>
+        {muted ? <MutedMark /> : null}
+      </span>
     </NavLink>
   );
 }

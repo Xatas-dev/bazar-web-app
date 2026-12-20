@@ -7,6 +7,9 @@ import { PersonAvatar } from "@/components/PersonAvatar";
 import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
 import { useSpaces } from "@/hooks/useSpaces";
 import { useUser } from "@/hooks/useUser";
+import { useMutedSpaceIds } from "@/hooks/usePushPreferences";
+import { PushHomePrompt } from "@/components/push/PushHomePrompt";
+import { MutedMark } from "@/components/push/MutedMark";
 import { useCreateSpaceDialog } from "@/store/createSpaceDialogStore";
 import type { PanelHistoryState } from "@/hooks/usePanel";
 import type { GetSpaceDto } from "@/types/space";
@@ -15,8 +18,8 @@ import { floatButtonClass, floatCapsuleClass } from "./floating";
 
 const fromListState: PanelHistoryState = { fromList: true };
 
-/** One space on the phone wall: a 48px avatar and the name, a hairline under the text */
-function PhoneSpaceRow({ space }: { space: GetSpaceDto }) {
+/** One space on the phone wall: a 48px avatar and the name, a hairline under the text; a bell-off mark when muted */
+function PhoneSpaceRow({ space, muted }: { space: GetSpaceDto; muted: boolean }) {
   return (
     <Link
       to={`/spaces/${space.id}`}
@@ -30,7 +33,10 @@ function PhoneSpaceRow({ space }: { space: GetSpaceDto }) {
         className="h-12 w-12 shrink-0"
         fallbackClassName="text-[16px]"
       />
-      <span className="min-w-0 flex-1 truncate text-[15.5px] font-[650] leading-[1.3]">{space.name}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate text-[15.5px] font-[650] leading-[1.3]">{space.name}</span>
+        {muted ? <MutedMark /> : null}
+      </span>
     </Link>
   );
 }
@@ -56,6 +62,7 @@ export function PhoneHome() {
   const { data, isLoading } = useSpaces();
   const { user } = useUser();
   const openCreateSpace = useCreateSpaceDialog((s) => s.setOpen);
+  const mutedIds = useMutedSpaceIds();
   const [search, setSearch] = useState("");
 
   const all = useMemo(() => data?.spaces ?? [], [data]);
@@ -89,14 +96,17 @@ export function PhoneHome() {
             </div>
           </div>
         ) : (
-          <nav aria-label="Спейсы">
-            {spaces.map((space) => (
-              <PhoneSpaceRow key={space.id} space={space} />
-            ))}
-            {search.trim() && spaces.length === 0 ? (
-              <p className="px-[18px] py-6 text-center text-meta text-faint-foreground">Спейсы не найдены</p>
-            ) : null}
-          </nav>
+          <>
+            {user && !search.trim() ? <PushHomePrompt userId={user.id} /> : null}
+            <nav aria-label="Спейсы">
+              {spaces.map((space) => (
+                <PhoneSpaceRow key={space.id} space={space} muted={mutedIds.has(space.id)} />
+              ))}
+              {search.trim() && spaces.length === 0 ? (
+                <p className="px-[18px] py-6 text-center text-meta text-faint-foreground">Спейсы не найдены</p>
+              ) : null}
+            </nav>
+          </>
         )}
       </div>
 

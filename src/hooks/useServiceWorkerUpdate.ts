@@ -40,7 +40,8 @@ export const useServiceWorkerUpdate = () => {
             if (newWorker) {
               newWorker.addEventListener('statechange', () => {
                 // Проверяем состояние по строке, так как состояние 'installed' означает, что SW готов
-                if ((newWorker as ServiceWorker & { state: ServiceWorkerState }).state === 'installed') {
+                // Без controller это первая установка, а не обновление: показывать нечего
+                if ((newWorker as ServiceWorker & { state: ServiceWorkerState }).state === 'installed' && navigator.serviceWorker.controller) {
                   // Новый SW установлен и ждёт активации
                   showUpdateNotification(newWorker);
                 }

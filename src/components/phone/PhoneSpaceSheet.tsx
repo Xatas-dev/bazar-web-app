@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from "react";
-import { ChevronRight, Inbox, Link2, LogOut, Settings2, Shield, Users } from "lucide-react";
+import { Bell, BellOff, ChevronRight, Inbox, Link2, LogOut, Settings2, Shield, Users } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { SpaceAvatar } from "@/components/spaces/SpaceAvatar";
+import { SwitchIndicator } from "@/components/ui/switch";
 import { useSpaceJoinLink } from "@/hooks/useJoinRequests";
 import { toast } from "@/hooks/use-toast";
 import { notify } from "@/lib/notifications";
@@ -22,6 +23,9 @@ interface PhoneSpaceSheetProps {
   canReadRoles: boolean;
   canManageSpace: boolean;
   canLeave: boolean;
+  /** This space's notifications for you; undefined while unknown (the row is left out) */
+  notificationsOn?: boolean;
+  onToggleNotifications: (on: boolean) => void;
   onOpenSettings: (tab: SettingsTab) => void;
   onLeave: () => void;
 }
@@ -63,8 +67,8 @@ function SheetRow({ icon: Icon, children, end, onClick, danger }: { icon: Compon
 }
 
 /**
- * Phone space sheet (opened from the space pill): the space, quick actions (people, invite link)
- * and the admin rows. Rows a role can't use are left out, not greyed.
+ * Phone space sheet (opened from the space pill): the space, quick actions (people, invite link),
+ * this space's notifications and the admin rows. Rows a role can't use are left out, not greyed.
  */
 export function PhoneSpaceSheet({
   open,
@@ -79,6 +83,8 @@ export function PhoneSpaceSheet({
   canReadRoles,
   canManageSpace,
   canLeave,
+  notificationsOn,
+  onToggleNotifications,
   onOpenSettings,
   onLeave,
 }: PhoneSpaceSheetProps) {
@@ -121,6 +127,23 @@ export function PhoneSpaceSheet({
         </div>
 
         <div className="grid border-t border-hairline">
+          {notificationsOn !== undefined ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notificationsOn}
+              onClick={() => onToggleNotifications(!notificationsOn)}
+              className="flex min-h-control-touch items-center gap-3 border-b border-hairline px-0.5 text-left text-[14.5px] font-semibold leading-none text-foreground transition-colors duration-fast active:bg-hover focus-visible:bg-hover focus-visible:outline-none"
+            >
+              {notificationsOn ? (
+                <Bell className="h-4 w-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <BellOff className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              Уведомления
+              <SwitchIndicator checked={notificationsOn} className="ml-auto" />
+            </button>
+          ) : null}
           {canInvite ? (
             <SheetRow
               icon={Inbox}
