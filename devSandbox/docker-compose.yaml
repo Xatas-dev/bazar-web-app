@@ -159,7 +159,7 @@ services:
     restart: unless-stopped
 
   bazar-chat:
-     image: basegod/bazar-chat:latest-SNAPSHOT
+     image: basegod/bazar-chat:latest
      container_name: bazar-chat
      platform: linux/amd64
      environment:
@@ -313,12 +313,14 @@ services:
       - KAFKA_CONSUMERS_ENABLED=true
       - SPACE_EVENTS_TOPIC=space.events
       - SPACE_MEMBERSHIP_EVENTS_TOPIC=space.membership.events
+      - CHAT_MESSAGE_EVENTS_TOPIC=bazar.chat.message.events
       - USER_EVENTS_TOPIC=bazar.persona.user.events
       - VAPID_PUBLIC_KEY=BD7Ly3KFruY0cndkBkmJ8pjeThxCKVrD3h6krbEqRTeLjDwi0XBa9t4BLXmZ6xvjrxaR5z2u2RDUEI4ru05CXsA
       - VAPID_PRIVATE_KEY=xnLO-fKZ-3p8zO3XLFHMf_PW03Y-BjR2n2ginAJXl_M
       - VAPID_SUBJECT=mailto:bazar@bazar.mail.ru
       - PUSH_SPACE_URL=http://localhost:5173/spaces/{spaceId}
       - PUSH_SPACES_URL=http://localhost:5173/spaces
+      - PUSH_CHAT_MESSAGE_URL=http://localhost:5173/spaces/{spaceId}
       - LOGGING_LEVEL=DEBUG
     depends_on:
       postgresql:
